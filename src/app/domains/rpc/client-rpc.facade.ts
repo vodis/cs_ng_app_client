@@ -357,9 +357,7 @@ export class ClientRpcFacade {
     if (this.probeGeneration[networkId] !== generation) {
       return false;
     }
-    return (
-      this.preferences.resolvePreferredUrl(networkId).url === probedUrl
-    );
+    return this.preferences.resolvePreferredUrl(networkId).url === probedUrl;
   }
 
   private patchProbe(result: RpcProbeResult): void {

@@ -93,6 +93,20 @@ describe('MobileBottomNavComponent', () => {
               latencyMs: 42,
             }),
             selectedNetwork$: of('eip155:1'),
+            selectedStatus$: of({
+              networkId: 'eip155:1',
+              networkLabel: 'Ethereum',
+              endpoint: {
+                networkId: 'eip155:1',
+                url: 'https://example.test',
+                label: 'Default',
+                source: 'default',
+                usingFallback: false,
+              },
+              probe: null,
+              level: 'healthy',
+              latencyMs: 42,
+            }),
             testing$: of(false),
             testMessage$: of(''),
             networks: [],
@@ -122,9 +136,7 @@ describe('MobileBottomNavComponent', () => {
   });
 
   afterEach(() => {
-    document
-      .querySelectorAll('app-side-modal')
-      .forEach(node => node.remove());
+    document.querySelectorAll('app-side-modal').forEach(node => node.remove());
   });
 
   function dialog(): HTMLElement | null {
@@ -198,6 +210,12 @@ describe('MobileBottomNavComponent', () => {
     expect(
       document.querySelector('.slide-nav__title')?.textContent?.trim()
     ).toBe('Menu');
+    expect(dialog()?.getAttribute('aria-labelledby')).toBe(
+      'mobile-nav-menu-title'
+    );
+    expect(document.getElementById('mobile-nav-menu-title')?.tagName).toBe(
+      'H2'
+    );
     expect(
       document.querySelector('.slide-nav__close button.cs-close-button')
     ).toBeTruthy();
@@ -206,9 +224,7 @@ describe('MobileBottomNavComponent', () => {
   it('draws a divider after Bots before external links', () => {
     const bots = component.links.find(link => link.fallback === 'Bots');
     expect(bots?.dividerAfter).toBeTrue();
-    expect(
-      document.querySelector('.slide-nav__item--divider')
-    ).toBeTruthy();
+    expect(document.querySelector('.slide-nav__item--divider')).toBeTruthy();
   });
 
   it('keeps languages in one footer row', () => {

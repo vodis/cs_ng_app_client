@@ -72,13 +72,15 @@ describe('ClientRpcFacade polling', () => {
             networks: { ...choices },
           });
         }),
-      reset: jasmine.createSpy('reset').and.callFake((networkId: RpcNetworkId) => {
-        delete choices[networkId];
-        preferencesSubject.next({
-          version: 1,
-          networks: { ...choices },
-        });
-      }),
+      reset: jasmine
+        .createSpy('reset')
+        .and.callFake((networkId: RpcNetworkId) => {
+          delete choices[networkId];
+          preferencesSubject.next({
+            version: 1,
+            networks: { ...choices },
+          });
+        }),
     };
 
     probe = jasmine
