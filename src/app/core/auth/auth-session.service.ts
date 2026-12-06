@@ -171,11 +171,20 @@ export class AuthSessionService {
 
   async login(authMethod: LoginMethod): Promise<AuthSession> {
     this.loadingSubject.next(true);
-    this.productEvents.record({
-      eventName: 'auth.login',
-      status: 'attempted',
-      metadata: { authMethod },
-    });
+    const telemetry = this.telemetry?.handlesLoginEvents
+      ? this.telemetry
+      : undefined;
+    const eventName =
+      authMethod === 'passkey' ? 'account.login.passkey' : 'auth.login';
+    if (telemetry) {
+      telemetry.track(eventName, 'attempted');
+    } else {
+      this.productEvents.record({
+        eventName: 'auth.login',
+        status: 'attempted',
+        metadata: { authMethod },
+      });
+    }
     try {
       const session = await this.authProvider.login(authMethod);
       const token = await this.authProvider.getAccessToken();
@@ -184,37 +193,33 @@ export class AuthSessionService {
       }
       this.sessionRevision++;
       this.publishSession(session);
-      this.productEvents.record({
-        eventName: 'auth.login',
-        status: 'succeeded',
-        userId: session.user.id,
-        metadata: { authMethod },
-      });
-      this.trackLogin(authMethod, 'success');
+      if (telemetry) {
+        telemetry.trackAuthenticatedLogin(eventName, token);
+      } else {
+        this.productEvents.record({
+          eventName: 'auth.login',
+          status: 'succeeded',
+          userId: session.user.id,
+          metadata: { authMethod },
+        });
+      }
       return session;
     } catch (error) {
-      this.productEvents.recordFailure('auth.login', error, {
-        metadata: { authMethod },
-      });
-      this.trackLogin(authMethod, 'failure', error);
+      if (telemetry) {
+        const category = telemetryErrorCategory(error);
+        telemetry.track(
+          eventName,
+          category === 'cancelled' ? 'cancelled' : 'failed',
+          { error_category: category }
+        );
+      } else {
+        this.productEvents.recordFailure('auth.login', error, {
+          metadata: { authMethod },
+        });
+      }
       throw error;
     } finally {
       this.loadingSubject.next(false);
-    }
-  }
-
-  private trackLogin(
-    method: LoginMethod,
-    status: 'success' | 'failure',
-    error?: unknown
-  ): void {
-    const properties =
-      status === 'failure'
-        ? { error_category: telemetryErrorCategory(error) }
-        : {};
-    this.telemetry?.track('auth.login', status, properties);
-    if (method === 'passkey') {
-      this.telemetry?.track('account.login.passkey', status, properties);
     }
   }
 
@@ -237,6 +242,7 @@ export class AuthSessionService {
       }
       this.sessionRevision++;
       this.publishSession(session);
+      this.telemetry?.trackAuthenticatedLogin('auth.login', token);
       return session;
     } finally {
       this.loadingSubject.next(false);
@@ -253,10 +259,10 @@ export class AuthSessionService {
       }
       this.sessionRevision++;
       this.publishSession(session);
-      this.telemetry?.track('account.passkey.link', 'success');
+      this.telemetry?.track('account.passkey.link', 'succeeded');
       return session;
     } catch (error) {
-      this.telemetry?.track('account.passkey.link', 'failure', {
+      this.telemetry?.track('account.passkey.link', 'failed', {
         error_category: telemetryErrorCategory(error),
       });
       throw error;
@@ -447,6 +453,7 @@ export class AuthSessionService {
 
   private async clearAuthenticatedState(): Promise<void> {
     const userId = this.sessionSubject.value?.user.id;
+    this.telemetry?.resetAnonymousSession();
     await this.authProvider.logout().catch(() => undefined);
     this.walletGatewayBridge.disconnectWallet();
     this.walletsService.setAccount(undefined);
@@ -457,10 +464,13 @@ export class AuthSessionService {
   private publishSession(session: AuthSession): void {
     const previousUserId = this.sessionSubject.value?.user.id;
     const nextSession = withCachedAvatar(session);
+    const nextUserId = nextSession.user.id;
+    if (previousUserId && previousUserId !== nextUserId) {
+      this.telemetry?.resetAnonymousSession();
+    }
     this.presenceSubject.next('authenticated');
     persistPresence('authenticated');
     this.sessionSubject.next(nextSession);
-    const nextUserId = nextSession.user.id;
     if (nextUserId !== previousUserId) {
       this.walletsService.hydrateLastConnectedForUser(nextUserId);
     }
@@ -468,6 +478,7 @@ export class AuthSessionService {
 
   private clearInactiveSession(): void {
     const lostLiveSession = Boolean(this.sessionSubject.value);
+    if (lostLiveSession) this.telemetry?.resetAnonymousSession();
     this.dropSession(
       lostLiveSession ||
         this.presenceSubject.value === 'expired' ||

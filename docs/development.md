@@ -369,9 +369,13 @@ queued or sent. Google Analytics is unaffected and runs in parallel.
   or when the page is hidden (`navigator.sendBeacon`, with
   `fetch(..., { keepalive: true })` as fallback). A request never carries more
   than 50 events.
-- Each event has a client-generated UUIDv4 `event_id` and an anonymous browser
-  id kept in local storage and rotated every 30 days (not derived from the
-  wallet or account).
+- Each batch event uses the API's `eventName`, `source`, `status`, `occurredAt`,
+  `anonymousId` and `metadata` fields. A client-generated UUIDv4 `eventId` stays
+  the same on retry. The anonymous browser ID is random and rotates every 24
+  hours and on sign-out.
+- With the flag on, successful sign-in uses the bearer-authenticated
+  `POST /api/v1/product-events/batch/sign-in` endpoint. Enable the flag after the
+  backend migration and account-key secret are in place.
 - Page views send the route template (`/swap/[id]`), never the real URL or
   query string. Properties are limited to `route`, `network`, `wallet_type` and
   `error_category`; never add emails, addresses, account names, tokens or

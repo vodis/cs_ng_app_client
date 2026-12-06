@@ -4,10 +4,10 @@ import { Subject } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   TELEMETRY_ANON_ID_KEY,
-  TELEMETRY_ANON_ID_ROTATION_MS,
   TELEMETRY_GATEWAY_ENABLED,
   TelemetryGateway,
 } from './telemetry-gateway.service';
+import type { TelemetryBatch, TelemetryEvent } from './telemetry.types';
 
 const URL = `${environment.apiUrl}/api/v1/product-events/batch`;
 const UUID_V4 =
@@ -15,7 +15,7 @@ const UUID_V4 =
 
 describe('TelemetryGateway', () => {
   let routerEvents: Subject<unknown>;
-  let fetchSpy: jasmine.Spy;
+  let fetchSpy: jasmine.Spy<typeof fetch>;
   let beaconSpy: jasmine.Spy;
 
   function create(enabled = true): TelemetryGateway {
@@ -28,14 +28,15 @@ describe('TelemetryGateway', () => {
     return TestBed.inject(TelemetryGateway);
   }
 
-  function bodies(spy: jasmine.Spy): { events: any[] }[] {
-    return spy.calls.allArgs().map(args => {
-      const body = args[1]?.body ?? args[1];
-      return JSON.parse(body as string);
+  function bodies(spy: jasmine.Spy<typeof fetch>): TelemetryBatch[] {
+    return spy.calls.allArgs().map(([, init]) => {
+      if (typeof init?.body !== 'string')
+        throw new Error('Expected a JSON body');
+      return JSON.parse(init.body);
     });
   }
 
-  async function beaconBody(): Promise<{ events: any[] }> {
+  async function beaconBody(): Promise<TelemetryBatch> {
     const blob = beaconSpy.calls.mostRecent().args[1] as Blob;
     return JSON.parse(await blob.text());
   }
@@ -54,7 +55,7 @@ describe('TelemetryGateway', () => {
 
   afterEach(() => {
     for (const name of ['globalPrivacyControl', 'doNotTrack', 'sendBeacon']) {
-      delete (navigator as any)[name];
+      Reflect.deleteProperty(navigator, name);
     }
     window.localStorage.removeItem(TELEMETRY_ANON_ID_KEY);
   });
@@ -62,7 +63,7 @@ describe('TelemetryGateway', () => {
   it('queues and sends nothing when the flag is off', fakeAsync(() => {
     const gateway = create(false);
     gateway.init();
-    for (let i = 0; i < 30; i++) gateway.track('swap.quote', 'success');
+    for (let i = 0; i < 30; i++) gateway.track('swap.quote', 'succeeded');
     routerEvents.next(new NavigationEnd(1, '/a', '/a'));
     tick(10_000);
     gateway.flush();
@@ -76,7 +77,7 @@ describe('TelemetryGateway', () => {
 
   it('flushes after 5 seconds', fakeAsync(() => {
     const gateway = create();
-    gateway.track('auth.login', 'success');
+    gateway.track('auth.login', 'succeeded');
     tick(4_999);
     expect(fetchSpy).not.toHaveBeenCalled();
     tick(1);
@@ -87,23 +88,28 @@ describe('TelemetryGateway', () => {
 
   it('flushes once 20 events are queued', fakeAsync(() => {
     const gateway = create();
-    for (let i = 0; i < 19; i++) gateway.track('swap.quote', 'success');
+    for (let i = 0; i < 19; i++) gateway.track('swap.quote', 'succeeded');
     expect(fetchSpy).not.toHaveBeenCalled();
-    gateway.track('swap.quote', 'success');
+    gateway.track('swap.quote', 'succeeded');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(bodies(fetchSpy)[0].events.length).toBe(20);
   }));
 
   it('never sends more than 50 events per request', fakeAsync(() => {
     const gateway = create();
-    (gateway as any).queue = Array.from({ length: 120 }, () => ({
-      event_id: 'x',
-      name: 'swap.quote',
-      status: 'success',
-      occurred_at: '',
-      anonymous_id: 'a',
-      properties: {},
-    }));
+    const queue = Array.from(
+      { length: 120 },
+      (): TelemetryEvent => ({
+        eventId: 'x',
+        eventName: 'swap.quote',
+        source: 'app-client',
+        status: 'succeeded',
+        occurredAt: '',
+        anonymousId: 'a',
+        metadata: {},
+      })
+    );
+    Object.assign(gateway, { queue });
     gateway.flush();
     const sizes = bodies(fetchSpy).map(b => b.events.length);
     expect(sizes).toEqual([50, 50, 20]);
@@ -112,13 +118,13 @@ describe('TelemetryGateway', () => {
   it('sends queued events with sendBeacon when the page is hidden', async () => {
     const gateway = create();
     gateway.init();
-    gateway.track('wallet.connect', 'success', { network: 'near' });
+    gateway.track('wallet.connect', 'succeeded', { network: 'near:mainnet' });
     spyOnProperty(document, 'visibilityState').and.returnValue('hidden');
     document.dispatchEvent(new Event('visibilitychange'));
 
     expect(beaconSpy).toHaveBeenCalledTimes(1);
     expect(beaconSpy.calls.mostRecent().args[0]).toBe(URL);
-    expect((await beaconBody()).events[0].name).toBe('wallet.connect');
+    expect((await beaconBody()).events[0].eventName).toBe('wallet.connect');
     expect(fetchSpy).not.toHaveBeenCalled();
     gateway.ngOnDestroy();
   });
@@ -127,19 +133,20 @@ describe('TelemetryGateway', () => {
     beaconSpy.and.returnValue(false);
     const gateway = create();
     gateway.init();
-    gateway.track('wallet.connect', 'success');
+    gateway.track('wallet.connect', 'succeeded');
     window.dispatchEvent(new Event('pagehide'));
 
     expect(beaconSpy).toHaveBeenCalledTimes(1);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(fetchSpy.calls.mostRecent().args[1].keepalive).toBe(true);
+    expect(fetchSpy.calls.mostRecent().args[1]?.keepalive).toBe(true);
     gateway.ngOnDestroy();
   });
 
   it('sends nothing with Global Privacy Control', fakeAsync(() => {
     setPrivacy('globalPrivacyControl', true);
     const gateway = create();
-    gateway.track('auth.login', 'success');
+    gateway.track('auth.login', 'succeeded');
+    gateway.trackAuthenticatedLogin('auth.login', 'provider-token');
     tick(10_000);
     gateway.flush();
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -149,12 +156,12 @@ describe('TelemetryGateway', () => {
   it('sends nothing with Do-Not-Track', fakeAsync(() => {
     setPrivacy('doNotTrack', '1');
     const gateway = create();
-    for (let i = 0; i < 25; i++) gateway.track('auth.login', 'success');
+    for (let i = 0; i < 25; i++) gateway.track('auth.login', 'succeeded');
     tick(10_000);
     expect(fetchSpy).not.toHaveBeenCalled();
   }));
 
-  it('records page views with the route template only', fakeAsync(() => {
+  it('sends page views in the backend batch format with only a route template', fakeAsync(() => {
     const gateway = create();
     gateway.init();
     routerEvents.next(
@@ -162,33 +169,86 @@ describe('TelemetryGateway', () => {
     );
     tick(5_000);
     const [event] = bodies(fetchSpy)[0].events;
-    expect(event.name).toBe('page.view');
-    expect(event.properties).toEqual({ route: '/swap/[id]' });
+    expect(event).toEqual({
+      eventId: jasmine.stringMatching(UUID_V4),
+      eventName: 'page.view',
+      source: 'app-client',
+      status: 'succeeded',
+      occurredAt: jasmine.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      anonymousId: jasmine.stringMatching(UUID_V4),
+      metadata: { route: '/swap/[id]' },
+    });
     gateway.ngOnDestroy();
   }));
 
-  it('adds a UUIDv4 event_id and a stable anonymous id', fakeAsync(() => {
+  it('authenticates sign-in separately and shares the same browser ID', fakeAsync(() => {
     const gateway = create();
-    gateway.track('auth.login', 'success');
-    gateway.track('auth.login', 'failure');
+    gateway.pageView('/en');
+    gateway.trackAuthenticatedLogin('account.login.passkey', 'provider-token');
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.calls.first().args[0]).toBe(`${URL}/sign-in`);
+    expect(fetchSpy.calls.first().args[1]?.headers).toEqual({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer provider-token',
+    });
+    expect(fetchSpy.calls.first().args[1]?.body).not.toContain(
+      'provider-token'
+    );
+    const [login] = bodies(fetchSpy)[0].events;
+    expect(login.eventName).toBe('account.login.passkey');
+
     tick(5_000);
-    const [a, b] = bodies(fetchSpy)[0].events;
-    expect(a.event_id).toMatch(UUID_V4);
-    expect(a.event_id).not.toBe(b.event_id);
-    expect(a.anonymous_id).toMatch(UUID_V4);
-    expect(a.anonymous_id).toBe(b.anonymous_id);
+    expect(fetchSpy.calls.mostRecent().args[0]).toBe(URL);
+    expect(fetchSpy.calls.mostRecent().args[1]?.headers).toEqual({
+      'Content-Type': 'application/json',
+    });
+    expect(bodies(fetchSpy)[1].events[0].anonymousId).toBe(login.anonymousId);
   }));
 
-  it('rotates the anonymous id after 30 days', fakeAsync(() => {
+  it('adds a UUIDv4 eventId and a stable anonymous id', fakeAsync(() => {
+    const gateway = create();
+    gateway.track('auth.login', 'succeeded');
+    gateway.track('auth.login', 'failed');
+    tick(5_000);
+    const [a, b] = bodies(fetchSpy)[0].events;
+    expect(a.eventId).toMatch(UUID_V4);
+    expect(a.eventId).not.toBe(b.eventId);
+    expect(a.anonymousId).toMatch(UUID_V4);
+    expect(a.anonymousId).toBe(b.anonymousId);
+  }));
+
+  it('rotates the anonymous id after 24 hours', fakeAsync(() => {
     const old = {
       id: '11111111-1111-4111-8111-111111111111',
-      createdAt: Date.now() - TELEMETRY_ANON_ID_ROTATION_MS - 1,
+      createdAt: Date.now() - 24 * 60 * 60 * 1_000,
     };
     window.localStorage.setItem(TELEMETRY_ANON_ID_KEY, JSON.stringify(old));
     const gateway = create();
-    gateway.track('auth.login', 'success');
+    gateway.track('auth.login', 'succeeded');
     tick(5_000);
-    expect(bodies(fetchSpy)[0].events[0].anonymous_id).not.toBe(old.id);
+    expect(bodies(fetchSpy)[0].events[0].anonymousId).not.toBe(old.id);
+  }));
+
+  it('discards queued events and retries when the anonymous session resets', fakeAsync(() => {
+    fetchSpy.and.rejectWith(new TypeError('network down'));
+    const gateway = create();
+    gateway.trackAuthenticatedLogin('auth.login', 'provider-token');
+    gateway.pageView('/old');
+    tick(0);
+    const [oldLogin] = bodies(fetchSpy)[0].events;
+
+    gateway.resetAnonymousSession();
+    expect(window.localStorage.getItem(TELEMETRY_ANON_ID_KEY)).toBeNull();
+    fetchSpy.and.resolveTo(new Response(null));
+    gateway.pageView('/new');
+    tick(5_000);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const events = bodies(fetchSpy)[1].events;
+    expect(events.length).toBe(1);
+    expect(events[0].metadata).toEqual({ route: '/new' });
+    expect(events[0].anonymousId).not.toBe(oldLogin.anonymousId);
   }));
 
   it('keeps the anonymous id when it is recent', fakeAsync(() => {
@@ -198,22 +258,22 @@ describe('TelemetryGateway', () => {
     };
     window.localStorage.setItem(TELEMETRY_ANON_ID_KEY, JSON.stringify(recent));
     const gateway = create();
-    gateway.track('auth.login', 'success');
+    gateway.track('auth.login', 'succeeded');
     tick(5_000);
-    expect(bodies(fetchSpy)[0].events[0].anonymous_id).toBe(recent.id);
+    expect(bodies(fetchSpy)[0].events[0].anonymousId).toBe(recent.id);
   }));
 
   it('never sends personal identifiers in the payload', fakeAsync(() => {
     const gateway = create();
-    gateway.track('wallet.connect', 'success', {
-      network: 'near',
+    gateway.track('wallet.connect', 'succeeded', {
+      network: 'near:mainnet',
       wallet_type: 'external',
       email: 'alice@example.com',
       address: '0x52908400098527886E0F7030069857D2E4169EE7',
       amount: '12.5',
       token: 'secret-token',
     });
-    gateway.track('deposit.started', 'success', {
+    gateway.track('deposit.started', 'succeeded', {
       network: 'alice.near',
       wallet_type: 'bob@example.com',
       route: '/profile?email=a@b.c',
@@ -221,11 +281,11 @@ describe('TelemetryGateway', () => {
     });
     tick(5_000);
     const events = bodies(fetchSpy)[0].events;
-    expect(events[0].properties).toEqual({
-      network: 'near',
+    expect(events[0].metadata).toEqual({
+      network: 'near:mainnet',
       wallet_type: 'external',
     });
-    expect(events[1].properties).toEqual({});
+    expect(events[1].metadata).toEqual({});
     const raw = JSON.stringify(events);
     for (const secret of ['alice', 'bob', '@', '0x5290', '12.5', 'secret']) {
       expect(raw).not.toContain(secret);
@@ -235,11 +295,12 @@ describe('TelemetryGateway', () => {
   it('retries a failed send at most once and then drops the batch', fakeAsync(() => {
     fetchSpy.and.rejectWith(new TypeError('network down'));
     const gateway = create();
-    gateway.track('auth.login', 'success');
+    gateway.track('auth.login', 'succeeded');
     tick(5_000);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     tick(2_000);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(bodies(fetchSpy)[1]).toEqual(bodies(fetchSpy)[0]);
     tick(60_000);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   }));
@@ -248,7 +309,7 @@ describe('TelemetryGateway', () => {
     fetchSpy.and.throwError('boom');
     const gateway = create();
     expect(() => {
-      gateway.track('auth.login', 'success');
+      gateway.track('auth.login', 'succeeded');
       tick(5_000);
       tick(2_000);
     }).not.toThrow();

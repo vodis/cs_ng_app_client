@@ -1,14 +1,19 @@
+export type TelemetryLoginEventName = 'auth.login' | 'account.login.passkey';
+
 export type TelemetryEventName =
+  | TelemetryLoginEventName
   | 'page.view'
   | 'wallet.connect'
-  | 'auth.login'
-  | 'account.login.passkey'
   | 'account.passkey.link'
   | 'swap.quote'
   | 'deposit.started'
   | 'withdrawal.started';
 
-export type TelemetryStatus = 'started' | 'success' | 'failure';
+export type TelemetryStatus =
+  | 'attempted'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled';
 
 /** Only these small string properties are ever sent. */
 export type TelemetryProperties = Partial<
@@ -16,12 +21,13 @@ export type TelemetryProperties = Partial<
 >;
 
 export type TelemetryEvent = {
-  event_id: string;
-  name: TelemetryEventName;
+  eventId: string;
+  eventName: TelemetryEventName;
+  source: 'app-client';
   status: TelemetryStatus;
-  occurred_at: string;
-  anonymous_id: string;
-  properties: TelemetryProperties;
+  occurredAt: string;
+  anonymousId: string;
+  metadata: TelemetryProperties;
 };
 
 export type TelemetryBatch = { events: TelemetryEvent[] };

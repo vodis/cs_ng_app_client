@@ -101,12 +101,12 @@ export class SwapFlowFacade {
       }
       this.quotePreviewSubject.next(preview);
       this.setState('idle');
-      this.trackQuote(input, 'success');
+      this.trackQuote(input, 'succeeded');
     } catch (error) {
       if (requestVersion !== this.quoteRequestVersion) {
         return;
       }
-      this.trackQuote(input, 'failure', error);
+      this.trackQuote(input, 'failed', error);
       this.errorSubject.next(this.toFlowError('requestingQuote', error));
       this.setState('idle');
     }
@@ -168,11 +168,11 @@ export class SwapFlowFacade {
             this.errorSubject.next(undefined);
             this.quotePreviewSubject.next(preview);
             this.setState('idle');
-            this.trackQuote(input, 'success');
+            this.trackQuote(input, 'succeeded');
           }),
           catchError(error => {
             if (requestVersion === this.quoteRequestVersion) {
-              this.trackQuote(input, 'failure', error);
+              this.trackQuote(input, 'failed', error);
               this.errorSubject.next(
                 this.toFlowError('requestingQuote', error)
               );
@@ -209,13 +209,13 @@ export class SwapFlowFacade {
 
   private trackQuote(
     input: SwapFormInput,
-    status: 'success' | 'failure',
+    status: 'succeeded' | 'failed',
     error?: unknown
   ): void {
     this.telemetry?.track('swap.quote', status, {
       network: input.network?.id,
       error_category:
-        status === 'failure' ? telemetryErrorCategory(error) : undefined,
+        status === 'failed' ? telemetryErrorCategory(error) : undefined,
     });
   }
 

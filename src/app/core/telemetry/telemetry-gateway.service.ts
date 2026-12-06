@@ -7,6 +7,7 @@ import type {
   TelemetryBatch,
   TelemetryEvent,
   TelemetryEventName,
+  TelemetryLoginEventName,
   TelemetryProperties,
   TelemetryStatus,
 } from './telemetry.types';
@@ -25,13 +26,16 @@ export const TELEMETRY_FLUSH_INTERVAL_MS = 5_000;
 export const TELEMETRY_FLUSH_THRESHOLD = 20;
 export const TELEMETRY_MAX_BATCH_SIZE = 50;
 export const TELEMETRY_RETRY_DELAY_MS = 2_000;
-export const TELEMETRY_ANON_ID_ROTATION_MS = 30 * 24 * 60 * 60 * 1000;
+export const TELEMETRY_ANON_ID_ROTATION_MS = 24 * 60 * 60 * 1000;
 export const TELEMETRY_ANON_ID_KEY = 'cs_telemetry_anonymous_id';
 const MAX_QUEUE_SIZE = 500;
 const MAX_PROPERTY_LENGTH = 40;
 /** Short slug-like values only; rejects emails, addresses and account names. */
 const SAFE_PROPERTY_VALUE = /^[A-Za-z0-9_\-/[\]]+$/;
+const SAFE_NETWORK_ID = /^[a-z0-9-]{3,8}:[A-Za-z0-9-]{1,32}$/;
 const LONG_HEX = /^(?:0x)?[0-9a-fA-F]{16,}$/;
+const UUID_V4 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROPERTY_KEYS = [
   'route',
   'network',
@@ -64,11 +68,16 @@ export class TelemetryGateway implements OnDestroy {
   private subscription?: Subscription;
   private started = false;
   private fallbackAnonymousId?: { id: string; createdAt: number };
+  private identityRevision = 0;
 
   constructor(
     private readonly router: Router,
     @Inject(TELEMETRY_GATEWAY_ENABLED) private readonly enabled: boolean
   ) {}
+
+  get handlesLoginEvents(): boolean {
+    return this.enabled;
+  }
 
   /** Starts page-view capture and page-hide flushing. Safe to call twice. */
   init(): void {
@@ -87,6 +96,7 @@ export class TelemetryGateway implements OnDestroy {
 
   ngOnDestroy(): void {
     this.subscription?.unsubscribe();
+    this.identityRevision++;
     this.clearTimer();
     if (this.started) {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -95,7 +105,33 @@ export class TelemetryGateway implements OnDestroy {
   }
 
   pageView(url: string): void {
-    this.track('page.view', 'success', { route: toRouteTemplate(url) });
+    this.track('page.view', 'succeeded', { route: toRouteTemplate(url) });
+  }
+
+  trackAuthenticatedLogin(
+    eventName: TelemetryLoginEventName,
+    accessToken: string
+  ): void {
+    try {
+      if (!this.canSend()) return;
+      const events = [this.createEvent(eventName, 'succeeded', {})];
+      // Send separately so the bearer token never enters an anonymous batch.
+      void this.send(this.serialize(events), true, { accessToken });
+    } catch {
+      /* best effort */
+    }
+  }
+
+  resetAnonymousSession(): void {
+    this.identityRevision++;
+    this.queue = [];
+    this.clearTimer();
+    this.fallbackAnonymousId = undefined;
+    try {
+      window.localStorage.removeItem(TELEMETRY_ANON_ID_KEY);
+    } catch {
+      /* best effort */
+    }
   }
 
   track(
@@ -110,14 +146,7 @@ export class TelemetryGateway implements OnDestroy {
         return;
       }
       if (this.queue.length >= MAX_QUEUE_SIZE) this.queue.shift();
-      this.queue.push({
-        event_id: this.uuid(),
-        name,
-        status,
-        occurred_at: new Date().toISOString(),
-        anonymous_id: this.anonymousId(),
-        properties: this.sanitize(properties),
-      });
+      this.queue.push(this.createEvent(name, status, properties));
       if (this.queue.length >= TELEMETRY_FLUSH_THRESHOLD) {
         this.flush();
       } else if (!this.timer) {
@@ -145,13 +174,33 @@ export class TelemetryGateway implements OnDestroy {
       }
       while (this.queue.length > 0) {
         const events = this.queue.splice(0, TELEMETRY_MAX_BATCH_SIZE);
-        const body = JSON.stringify({ events } satisfies TelemetryBatch);
+        const body = this.serialize(events);
         if (unloading) this.sendOnUnload(body);
         else void this.send(body, true);
       }
     } catch {
       /* best effort */
     }
+  }
+
+  private createEvent(
+    eventName: TelemetryEventName,
+    status: TelemetryStatus,
+    properties: Record<string, unknown>
+  ): TelemetryEvent {
+    return {
+      eventId: this.uuid(),
+      eventName,
+      source: 'app-client',
+      status,
+      occurredAt: new Date().toISOString(),
+      anonymousId: this.anonymousId(),
+      metadata: this.sanitize(properties),
+    };
+  }
+
+  private serialize(events: TelemetryEvent[]): string {
+    return JSON.stringify({ events } satisfies TelemetryBatch);
   }
 
   private readonly onVisibilityChange = (): void => {
@@ -172,21 +221,28 @@ export class TelemetryGateway implements OnDestroy {
     } catch {
       /* fall through to keepalive fetch */
     }
-    void this.send(body, false, true);
+    void this.send(body, false, { keepalive: true });
   }
 
   /** One attempt, plus at most one retry for network/5xx failures. */
   private async send(
     body: string,
     allowRetry: boolean,
-    keepalive = false
+    options: { accessToken?: string; keepalive?: boolean } = {}
   ): Promise<void> {
+    const revision = this.identityRevision;
     try {
-      const response = await fetch(this.url, {
+      const url = options.accessToken ? `${this.url}/sign-in` : this.url;
+      const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options.accessToken && {
+            Authorization: `Bearer ${options.accessToken}`,
+          }),
+        },
         credentials: 'omit',
-        keepalive,
+        keepalive: options.keepalive ?? false,
         body,
       });
       if (response.ok || response.status < 500) return;
@@ -196,7 +252,9 @@ export class TelemetryGateway implements OnDestroy {
     if (!allowRetry) return;
     await new Promise(resolve => setTimeout(resolve, TELEMETRY_RETRY_DELAY_MS));
     try {
-      if (this.canSend()) await this.send(body, false);
+      if (revision === this.identityRevision && this.canSend()) {
+        await this.send(body, false, options);
+      }
     } catch {
       /* dropped */
     }
@@ -231,7 +289,9 @@ export class TelemetryGateway implements OnDestroy {
         typeof value === 'string' &&
         value.length > 0 &&
         value.length <= MAX_PROPERTY_LENGTH &&
-        SAFE_PROPERTY_VALUE.test(value) &&
+        (key === 'network' ? SAFE_NETWORK_ID : SAFE_PROPERTY_VALUE).test(
+          value
+        ) &&
         !LONG_HEX.test(value)
       ) {
         out[key] = value;
@@ -248,7 +308,9 @@ export class TelemetryGateway implements OnDestroy {
         const stored = JSON.parse(raw) as { id?: string; createdAt?: number };
         if (
           typeof stored.id === 'string' &&
+          UUID_V4.test(stored.id) &&
           typeof stored.createdAt === 'number' &&
+          stored.createdAt <= now &&
           now - stored.createdAt < TELEMETRY_ANON_ID_ROTATION_MS
         ) {
           return stored.id;

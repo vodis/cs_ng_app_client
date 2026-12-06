@@ -21,7 +21,10 @@ import { PortfolioApiService } from '../../portfolio/portfolio-api.service';
 import type { PortfolioSnapshot } from '../../portfolio/portfolio.models';
 
 export type ProfileOnboardingAction =
-  'complete' | 'passkey-enabled' | 'passkey-unavailable' | 'wallet-opened';
+  | 'complete'
+  | 'passkey-enabled'
+  | 'passkey-unavailable'
+  | 'wallet-opened';
 
 export type ProfileOnboardingStepId = 'wallet' | 'security' | 'swaps';
 
@@ -312,11 +315,11 @@ export class ProfileFacade implements OnDestroy {
       );
       if (generation === this.depositGeneration)
         this.depositInstructions = instructions;
-      this.telemetry?.track('deposit.started', 'success', {
+      this.telemetry?.track('deposit.started', 'succeeded', {
         network: token.sourceNetwork,
       });
     } catch (error) {
-      this.telemetry?.track('deposit.started', 'failure', {
+      this.telemetry?.track('deposit.started', 'failed', {
         network: token.sourceNetwork,
         error_category: telemetryErrorCategory(error),
       });

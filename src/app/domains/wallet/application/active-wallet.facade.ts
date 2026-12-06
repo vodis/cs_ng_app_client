@@ -258,7 +258,7 @@ export class ActiveWalletFacade {
   private trackWalletConnect(): void {
     const { network, wallet, snapshot } = this.state;
     const walletType = snapshot?.identity?.walletType ?? wallet?.walletType;
-    this.telemetry?.track('wallet.connect', 'success', {
+    this.telemetry?.track('wallet.connect', 'succeeded', {
       network,
       wallet_type:
         walletType === 'embedded' || walletType === 'external'
