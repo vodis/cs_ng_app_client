@@ -352,7 +352,10 @@ export class SwapHistoryComponent {
   }
 
   paidLabel(item: SwapHistoryItem): string {
-    return item.receipt?.amountIn ? 'Settled' : 'Quoted';
+    if (item.receipt?.amountIn) {
+      return 'Settled';
+    }
+    return this.isInFlight(item) ? 'Sent' : 'Quoted';
   }
 
   receivedAmount(item: SwapHistoryItem): string {
@@ -367,9 +370,23 @@ export class SwapHistoryComponent {
   }
 
   receivedLabel(item: SwapHistoryItem): string {
-    return item.status === 'SUCCESS' && item.receipt?.amountOut
-      ? 'Settled'
-      : 'Quoted';
+    if (item.status === 'SUCCESS' && item.receipt?.amountOut) {
+      return 'Settled';
+    }
+    return this.isInFlight(item) ? 'Expected' : 'Quoted';
+  }
+
+  private isInFlight(item: SwapHistoryItem): boolean {
+    switch (item.status) {
+      case 'AWAITING_APPROVAL':
+      case 'SUBMITTED':
+      case 'PENDING_DEPOSIT':
+      case 'KNOWN_DEPOSIT_TX':
+      case 'PROCESSING':
+        return true;
+      default:
+        return false;
+    }
   }
 
   status(item: SwapHistoryItem): string {

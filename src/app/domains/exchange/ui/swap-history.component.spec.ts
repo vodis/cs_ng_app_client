@@ -226,14 +226,14 @@ describe('SwapHistoryComponent recovery during outages', () => {
     );
   });
 
-  it('puts quoted settlement labels in Details for pending mobile rows', async () => {
+  it('puts in-flight settlement labels in Details for pending mobile rows', async () => {
     const { element } = await setup(loaded, true);
     const details = element.querySelector(
       '.swap-history__list--dense .swap-history__details-body'
     );
-    expect(details?.textContent).toContain('Quoted');
-    expect(details?.textContent).toMatch(/Paid[\s\S]*Quoted/);
-    expect(details?.textContent).toMatch(/Received[\s\S]*Quoted/);
+    expect(details?.textContent).toMatch(/Paid[\s\S]*Sent/);
+    expect(details?.textContent).toMatch(/Received[\s\S]*Expected/);
+    expect(details?.textContent).not.toContain('Quoted');
     expect(details?.textContent).not.toContain('Settled');
     expect(details?.textContent).not.toMatch(/Refunded\s/);
   });
