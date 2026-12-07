@@ -250,7 +250,27 @@ export class ProfileComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   public shortAddress(address: string): string {
-    return `${address.slice(0, 6)}...${address.slice(-4)}`;
+    const parts = this.addressDisplayParts(address);
+    if (!parts) {
+      return address;
+    }
+    return `${parts.prefix}...${parts.suffix}`;
+  }
+
+  /**
+   * Split a long address so the UI can keep the suffix visible when the row
+   * is squeezed beside Make active / Remove. Short values stay intact.
+   */
+  public addressDisplayParts(
+    address: string
+  ): { prefix: string; suffix: string } | null {
+    if (address.length <= 12) {
+      return null;
+    }
+    return {
+      prefix: address.slice(0, 6),
+      suffix: address.slice(-4),
+    };
   }
 
   public walletMeta(wallet: BackendWallet): string {

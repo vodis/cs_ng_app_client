@@ -561,9 +561,30 @@
             [src]="chainIcon"
             alt="" />
           <div class="profile-shell__wallet-session-copy">
-            <span class="profile-shell__wallet-session-title">{{
-              shortAddress(lastWallet.account)
-            }}</span>
+            <span
+              class="profile-shell__wallet-session-title"
+              [attr.title]="lastWallet.account">
+              <ng-container
+                *ngIf="
+                  addressDisplayParts(lastWallet.account) as parts;
+                  else fullLastWalletAccount
+                ">
+                <span class="profile-shell__wallet-address-prefix">{{
+                  parts.prefix
+                }}</span>
+                <span
+                  class="profile-shell__wallet-address-mark"
+                  aria-hidden="true"
+                  >...</span
+                >
+                <span class="profile-shell__wallet-address-suffix">{{
+                  parts.suffix
+                }}</span>
+              </ng-container>
+              <ng-template #fullLastWalletAccount>{{
+                lastWallet.account
+              }}</ng-template>
+            </span>
             <small>{{ lastConnectedMeta(lastWallet) }}</small>
           </div>
         </div>
@@ -626,9 +647,30 @@
                 >Active</span
               >
               <div class="profile-shell__wallet-address-row">
-                <span class="profile-shell__wallet-address">{{
-                  shortAddress(wallet.address)
-                }}</span>
+                <span
+                  class="profile-shell__wallet-address"
+                  [attr.title]="wallet.address">
+                  <ng-container
+                    *ngIf="
+                      addressDisplayParts(wallet.address) as parts;
+                      else fullWalletAddress
+                    ">
+                    <span class="profile-shell__wallet-address-prefix">{{
+                      parts.prefix
+                    }}</span>
+                    <span
+                      class="profile-shell__wallet-address-mark"
+                      aria-hidden="true"
+                      >...</span
+                    >
+                    <span class="profile-shell__wallet-address-suffix">{{
+                      parts.suffix
+                    }}</span>
+                  </ng-container>
+                  <ng-template #fullWalletAddress>{{
+                    wallet.address
+                  }}</ng-template>
+                </span>
                 <button
                   type="button"
                   class="profile-shell__wallet-copy"

@@ -829,12 +829,14 @@ app-account-sessions .profile-shell {
   }
 
   &__wallet-session-title {
-    overflow: hidden;
+    display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
+    align-items: baseline;
     color: var(--gray-30);
     font-size: 0.92rem;
     font-weight: 600;
     line-height: 1.25;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -1055,14 +1057,28 @@ app-account-sessions .profile-shell {
   }
 
   &__wallet-address {
-    overflow: hidden;
+    display: inline-flex;
     min-width: 0;
+    max-width: 100%;
+    align-items: baseline;
     color: var(--main-text-color);
     font-size: 0.95rem;
     font-weight: 600;
     line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  // Keep the last 4 characters when Make active / Remove squeeze the row.
+  &__wallet-address-prefix {
+    overflow: hidden;
+    min-width: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  &__wallet-address-mark,
+  &__wallet-address-suffix {
+    flex-shrink: 0;
   }
 
   &__wallet-copy {
