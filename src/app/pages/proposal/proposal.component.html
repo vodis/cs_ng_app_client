@@ -1,1 +1,49 @@
-<main class="container">...</main>
+<main class="bots-page" aria-label="Bots">
+  <header class="bots-page__header">
+    <p class="bots-page__eyebrow">Bots</p>
+    <h1 class="bots-page__title">Agent catalog</h1>
+  </header>
+
+  <cs-explainer-banner
+    [title]="explainerTitle"
+    [body]="explainerBody"
+    [columns]="explainerColumns"
+    readMoreLabel="Read more"
+    (readMorePressed)="onReadMore()">
+    <svg
+      csExplainerIcon
+      class="bots-page__icon"
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      focusable="false">
+      <path
+        fill="currentColor"
+        d="M8 1.4a6.6 6.6 0 1 0 0 13.2A6.6 6.6 0 0 0 8 1.4Zm0 1.4a5.2 5.2 0 1 1 0 10.4A5.2 5.2 0 0 1 8 2.8Zm-.7 2.3h1.4v3.15l2.2 1.32-.7 1.16L7.3 9.1V5.1Z" />
+    </svg>
+  </cs-explainer-banner>
+
+  <section class="bots-page__grid" aria-label="Available bots">
+    <cs-catalog-card
+      *ngFor="let bot of bots"
+      [title]="bot.title"
+      [source]="bot.source"
+      [statusLabel]="bot.statusLabel"
+      [statusTone]="bot.statusTone"
+      [description]="bot.description"
+      [metricLabel]="bot.metricLabel || ''"
+      [meta]="bot.meta || null"
+      [ctaLabel]="bot.ctaLabel"
+      (ctaPressed)="onBotCta(bot)">
+      <svg
+        csCatalogIcon
+        class="bots-page__icon"
+        viewBox="0 0 16 16"
+        aria-hidden="true"
+        focusable="false">
+        <path
+          fill="currentColor"
+          d="M3 3.5h4v4H3v-4Zm6 0h4v4H9v-4ZM3 9.5h4v4H3v-4Zm6 0h4v4H9v-4Z" />
+      </svg>
+    </cs-catalog-card>
+  </section>
+</main>

@@ -12,6 +12,7 @@
 @use './styles/add-funds-panel';
 @use './styles/header-menu-button';
 @use './styles/sidebar-rail';
+@use './styles/bots-page';
 
 @include mat.elevation-classes();
 @include mat.app-background();
