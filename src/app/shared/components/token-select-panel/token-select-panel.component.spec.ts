@@ -89,7 +89,8 @@ describe('TokenSelectPanelComponent', () => {
     expect(buttons().length).toBe(1);
     expect(buttons()[0].textContent).toContain('ETH_NEAR');
   });
-  it('shows total holdings and emits the explicitly chosen funding wallet', () => {
+  it('scopes incomplete totals and emits the explicitly chosen funding wallet', () => {
+    const usdc = { ...nearEth, assetId: 'usdc.near', symbol: 'USDC' };
     const wallet = {
       id: 'wallet',
       providerWalletId: 'provider',
@@ -112,13 +113,18 @@ describe('TokenSelectPanelComponent', () => {
       expiresAt: new Date(Date.now() + 60000).toISOString(),
       stale: false,
     };
+    component.tokens = [eth, nearEth, usdc];
     component.showWalletTokens = true;
     component.fundingSelection = true;
+    component.balancesIncomplete = true;
     component.holdings = [
       { token: nearEth, wallet, network: balance.network, balance },
+      { token: usdc, wallet, network: balance.network },
     ];
     fixture.detectChanges();
     expect(buttons()[0].textContent).toContain('1');
+    expect(buttons()[0].textContent).not.toContain('Incomplete / last known');
+    expect(buttons()[1].textContent).toContain('Incomplete / last known');
     buttons()[0].click();
     fixture.detectChanges();
     expect(element.textContent).toContain('No compatible linked wallet');
@@ -176,6 +182,11 @@ describe('TokenSelectPanelComponent', () => {
     buttons()[0].click();
     component.chooseHolding(holding);
     expect(emit).not.toHaveBeenCalled();
+    component.holdings = [];
+    fixture.detectChanges();
+    expect(element.textContent).toContain(
+      'Swap funding is unavailable on this network.'
+    );
     component.fundingSelection = false;
     fixture.detectChanges();
     const select = spyOn(component.tokenSelected, 'emit');

@@ -534,10 +534,11 @@ real-value transfer is part of tests.
 
 The linked-wallet holdings board uses the additive backend `balanceNetwork`
 field, falling back to `sourceNetwork` for older API versions. The separate
-field permits reads on networks without a funding adapter. In particular, an
-EVM address can read HyperCore spot balances; this does not enable HyperCore
-signing, wallet linking, or swap funding. Other new families require an existing
-linked address of the corresponding chain type. The source-token picker keeps balance-only holdings visible but disables their
-funding action and labels them as unavailable for swapping. Destination-token
-selection remains independent. Provider errors and unsupported reads remain
-incomplete holdings rather than zero.
+field permits reads on networks without a funding adapter. For HyperCore, the
+catalog mapper uses the backend route type to enable spot balance reads for HIP-1
+assets. Other HyperCore routes remain in the catalog and are skipped by holdings
+reads. HyperCore signing, wallet linking, and swap funding are unavailable. Other
+new families require an existing linked address of the corresponding chain type.
+The source-token picker shows balance-only holdings with funding disabled.
+Destination-token selection remains independent. Missing or stale reads mark
+only the affected token rows as incomplete. Totals use the available holdings.

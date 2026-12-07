@@ -61,12 +61,19 @@ export class ExchangeAssetsService {
     asset: AssetDto,
     hasCanonicalNativeNear: boolean
   ): ExchangeToken[] {
+    const executionAssetId = asset.defuseAssetId ?? asset.assetId;
+    // The BFF advertises HyperCore at network level, but its spot reader requires a HIP-1 route.
+    const balanceNetwork =
+      asset.balanceNetwork === 'oneclick:hypercore' &&
+      !executionAssetId.startsWith('1cs_v1:hypercore:hip1:')
+        ? undefined
+        : asset.balanceNetwork;
     const token: ExchangeToken = {
       assetId: asset.assetId,
-      ...(asset.balanceNetwork ? { balanceNetwork: asset.balanceNetwork } : {}),
+      ...(balanceNetwork ? { balanceNetwork } : {}),
       ...(asset.sourceNetwork ? { sourceNetwork: asset.sourceNetwork } : {}),
       ...(asset.balanceAssetId ? { balanceAssetId: asset.balanceAssetId } : {}),
-      executionAssetId: asset.defuseAssetId ?? asset.assetId,
+      executionAssetId,
       symbol: asset.symbol,
       displaySymbol: asset.symbol,
       name:
