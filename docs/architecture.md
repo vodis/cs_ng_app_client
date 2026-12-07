@@ -530,3 +530,16 @@ external-deposit fallback. Bitcoin forks and Solana Token-2022/non-associated
 source accounts need further adapter support. Deploy BFF, MFE, then host;
 RPC/Esplora configuration must be enabled separately by the operator. No
 real-value transfer is part of tests.
+
+### Balance-only networks
+
+The linked-wallet holdings board uses the additive backend `balanceNetwork`
+field, falling back to `sourceNetwork` for older API versions. The separate
+field permits reads on networks without a funding adapter. For HyperCore, the
+catalog mapper uses the backend route type to enable spot balance reads for HIP-1
+assets. Other HyperCore routes remain in the catalog and are skipped by holdings
+reads. HyperCore signing, wallet linking, and swap funding are unavailable. Other
+new families require an existing linked address of the corresponding chain type.
+The source-token picker shows balance-only holdings with funding disabled.
+Destination-token selection remains independent. Missing or stale reads mark
+only the affected token rows as incomplete. Totals use the available holdings.

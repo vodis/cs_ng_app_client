@@ -89,7 +89,8 @@ describe('TokenSelectPanelComponent', () => {
     expect(buttons().length).toBe(1);
     expect(buttons()[0].textContent).toContain('ETH_NEAR');
   });
-  it('shows total holdings and emits the explicitly chosen funding wallet', () => {
+  it('scopes incomplete totals and emits the explicitly chosen funding wallet', () => {
+    const usdc = { ...nearEth, assetId: 'usdc.near', symbol: 'USDC' };
     const wallet = {
       id: 'wallet',
       providerWalletId: 'provider',
@@ -112,13 +113,18 @@ describe('TokenSelectPanelComponent', () => {
       expiresAt: new Date(Date.now() + 60000).toISOString(),
       stale: false,
     };
+    component.tokens = [eth, nearEth, usdc];
     component.showWalletTokens = true;
     component.fundingSelection = true;
+    component.balancesIncomplete = true;
     component.holdings = [
       { token: nearEth, wallet, network: balance.network, balance },
+      { token: usdc, wallet, network: balance.network },
     ];
     fixture.detectChanges();
     expect(buttons()[0].textContent).toContain('1');
+    expect(buttons()[0].textContent).not.toContain('Incomplete / last known');
+    expect(buttons()[1].textContent).toContain('Incomplete / last known');
     buttons()[0].click();
     fixture.detectChanges();
     expect(element.textContent).toContain('No compatible linked wallet');
@@ -128,6 +134,65 @@ describe('TokenSelectPanelComponent', () => {
     component.selectionBusy = true;
     fixture.detectChanges();
     expect(buttons()[0].disabled).toBeTrue();
+  });
+  it('keeps balance-only holdings visible but blocks funding clicks and direct events', () => {
+    const token = {
+      ...eth,
+      sourceNetwork: undefined,
+      balanceNetwork: 'oneclick:hypercore',
+      blockchain: 'hypercore',
+    };
+    const wallet = {
+      id: 'evm',
+      providerWalletId: 'evm',
+      address: '0x' + '1'.repeat(40),
+      chainType: 'ethereum',
+      walletType: 'external',
+      isPrimary: true,
+    };
+    const holding = {
+      token,
+      wallet,
+      network: 'oneclick:hypercore',
+      balance: {
+        walletId: wallet.id,
+        walletAddress: wallet.address,
+        chainType: wallet.chainType,
+        network: 'oneclick:hypercore',
+        assetId: token.assetId,
+        symbol: 'ETH',
+        decimals: 18,
+        balanceRaw: '1000000000000000000',
+        source: 'public_chain_api',
+        fetchedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+        stale: false,
+      },
+    };
+    component.tokens = [token];
+    component.holdings = [holding];
+    component.showWalletTokens = true;
+    component.fundingSelection = true;
+    component.groupSymbol = token.symbol;
+    fixture.detectChanges();
+    const emit = spyOn(component.fundingSelected, 'emit');
+    expect(buttons()[0].disabled).toBeTrue();
+    expect(buttons()[0].textContent).toContain('Balance only');
+    expect(buttons()[0].textContent).toContain('1');
+    buttons()[0].click();
+    component.chooseHolding(holding);
+    expect(emit).not.toHaveBeenCalled();
+    component.holdings = [];
+    fixture.detectChanges();
+    expect(element.textContent).toContain(
+      'Swap funding is unavailable on this network.'
+    );
+    component.fundingSelection = false;
+    fixture.detectChanges();
+    const select = spyOn(component.tokenSelected, 'emit');
+    expect(buttons()[0].disabled).toBeFalse();
+    buttons()[0].click();
+    expect(select).toHaveBeenCalledOnceWith(token);
   });
   it('displays retryable balance and selection errors', () => {
     component.showWalletTokens = true;

@@ -175,10 +175,11 @@ replace that network choice; the MFE must still validate/reconnect the signer
 before execution. Destination selection changes no wallet selection. Back keeps
 the search; closing/reopening resets the picker.
 
-The linked-wallet balance facade reads backend `sourceNetwork` metadata and
-requests compatible wallet/network holdings in batches of at most 20 assets,
-with at most three network targets in flight. It rejects mismatched response
-provenance and clears/cancels reads on logout, account changes and drawer close.
+The linked-wallet balance facade uses backend `balanceNetwork` metadata with
+`sourceNetwork` as a fallback and requests compatible holdings in batches of at
+most 20 assets, with at most three network targets in flight. It rejects
+mismatched response provenance and clears/cancels reads on logout, account
+changes and drawer close.
 Totals use exact raw-amount arithmetic and deduplicate wallet address, network
 and canonical balance identity. Missing reads are unavailable, never fabricated
 zeroes; partial or expired values are marked incomplete/last known and can be

@@ -87,6 +87,7 @@ describe('ExchangeAssetsService', () => {
         {
           assetId: 'nep141:eth.omft.near',
           balanceAssetId: 'eip155:1/native',
+          balanceNetwork: 'eip155:1',
           symbol: 'ETH',
           blockchain: 'eth',
           decimals: 18,
@@ -95,7 +96,31 @@ describe('ExchangeAssetsService', () => {
       ],
     });
     expect(tokens[0].balanceAssetId).toBe('eip155:1/native');
+    expect(tokens[0].balanceNetwork).toBe('eip155:1');
     expect(tokens[0].priceUsd).toBe('2568.88');
+  });
+
+  it('exposes HyperCore balance reads only for HIP-1 catalog routes', () => {
+    let tokens: ExchangeToken[] = [];
+    const routes = [
+      '1cs_v1:hypercore:hip1:0x6d1e7cde53ba9467b783cb7c530ce054',
+      '1cs_v1:hypercore:erc20:0xb88339CB7199b77E23DB6E890353E22632Ba630f',
+    ];
+    service.loadAssets().subscribe(result => (tokens = result));
+    httpMock.expectOne(`${environment.apiUrl}/api/v1/assets`).flush({
+      data: routes.map(assetId => ({
+        assetId,
+        defuseAssetId: assetId,
+        symbol: 'USDC',
+        blockchain: 'hypercore',
+        balanceNetwork: 'oneclick:hypercore',
+      })),
+    });
+    expect(tokens.map(token => token.executionAssetId)).toEqual(routes);
+    expect(tokens.map(token => token.balanceNetwork)).toEqual([
+      'oneclick:hypercore',
+      undefined,
+    ]);
   });
 
   it('should map assets from the API into exchange tokens', () => {

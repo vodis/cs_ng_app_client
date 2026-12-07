@@ -80,14 +80,18 @@
                   <button
                     type="button"
                     class="token-select-panel__item"
-                    [disabled]="selectionBusy"
+                    [disabled]="
+                      selectionBusy || !canSelectFundingHolding(holding)
+                    "
                     (click)="chooseHolding(holding)">
                     <span class="token-select-panel__meta"
                       ><strong>{{ holding.wallet.address }}</strong
                       ><span>{{
-                        holding.wallet.isPrimary
-                          ? 'Active wallet'
-                          : 'Use as active wallet'
+                        !canSelectFundingHolding(holding)
+                          ? 'Balance only — swapping unavailable'
+                          : holding.wallet.isPrimary
+                            ? 'Active wallet'
+                            : 'Use as active wallet'
                       }}</span></span
                     >
                     @let summary = holdingSummary(holding);
@@ -100,8 +104,12 @@
                   </button>
                 } @empty {
                   <p class="token-select-panel__section-status">
-                    No compatible linked wallet. Connect one to fund this
-                    network.
+                    @if (token.sourceNetwork) {
+                      No compatible linked wallet. Connect one to fund this
+                      network.
+                    } @else {
+                      Swap funding is unavailable on this network.
+                    }
                   </p>
                 }
               } @else {
@@ -176,7 +184,7 @@
                   @let summary = balanceSummary(group.tokens);
                   <span class="token-select-panel__wallet-balance"
                     ><strong>{{ summary.label }}</strong>
-                    @if (summary.incomplete || balancesIncomplete) {
+                    @if (summary.incomplete) {
                       <span>Incomplete / last known</span>
                     }
                   </span>
