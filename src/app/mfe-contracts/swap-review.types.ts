@@ -55,6 +55,7 @@ export type SwapReviewPrepareRequest = {
   swapType?: 'EXACT_INPUT' | 'EXACT_OUTPUT';
   providerId: 'one-click';
   dry: false;
+  intentsFundingVersion?: '1.0.0';
   traceId: string;
   sourceAssetId?: string;
   network?: string;
@@ -126,6 +127,9 @@ export type SwapReviewServices = {
   ) => Promise<void>;
   startSwapAttempt?: (preparationId: string) => Promise<void>;
   walletFundingVersion?: '1.0.0';
+  getIntentsFundingVersion?: (options: {
+    signal: AbortSignal;
+  }) => Promise<'1.0.0' | undefined>;
   quoteSwap?: (
     request: SwapReviewQuoteRequest,
     options: { signal: AbortSignal }
@@ -188,7 +192,10 @@ export type WalletSwapReview = {
 };
 
 export type WalletSwapQuoteOptions = { traceId: string; signal: AbortSignal };
-export type SwapReviewQuoteRequest = Omit<SwapReviewPrepareRequest, 'dry'> & {
+export type SwapReviewQuoteRequest = Omit<
+  SwapReviewPrepareRequest,
+  'dry' | 'intentsFundingVersion'
+> & {
   dry: true;
 };
 

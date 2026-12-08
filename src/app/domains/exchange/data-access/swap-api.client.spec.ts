@@ -73,6 +73,56 @@ describe('SwapApiClient', () => {
 
   afterEach(() => httpMock.verify());
 
+  it('reads live Intents support and falls back on older or offline backends', fakeAsync(() => {
+    const received: Array<'1.0.0' | undefined> = [];
+    const read = () =>
+      client
+        .getIntentsFundingVersion(new AbortController().signal)
+        .then(version => received.push(version));
+    const policyUrl = `${environment.apiUrl}/api/v1/swaps/policy`;
+    const reply = (intentsFundingVersion: string) => {
+      const data = { maxSlippageBps: 1000, intentsFundingVersion };
+      httpMock.expectOne(policyUrl).flush({ data });
+    };
+
+    read();
+    reply('1.0.0');
+    read();
+    httpMock.expectOne(policyUrl).flush({ data: { maxSlippageBps: 1000 } });
+    read();
+    reply('2.0.0');
+    read();
+    httpMock.expectOne(policyUrl).error(new ProgressEvent('error'));
+    read();
+    const stalled = httpMock.expectOne(policyUrl);
+    tick(5_000);
+
+    expect(stalled.cancelled).toBeTrue();
+    expect(received).toEqual([
+      '1.0.0',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  }));
+
+  it('cancels policy discovery when the wallet request aborts', fakeAsync(() => {
+    const controller = new AbortController();
+    let rejected: unknown;
+    client.getIntentsFundingVersion(controller.signal).catch(error => {
+      rejected = error;
+    });
+    const pending = httpMock.expectOne(
+      `${environment.apiUrl}/api/v1/swaps/policy`
+    );
+    controller.abort();
+    flushMicrotasks();
+
+    expect(pending.cancelled).toBeTrue();
+    expect(rejected).toBe(controller.signal.reason);
+  }));
+
   it('keeps signer/refund and recipient separate for dry quotes', () => {
     client.requestQuotePreview({ ...request, dry: true }).subscribe();
     const pending = httpMock.expectOne(
@@ -132,6 +182,7 @@ describe('SwapApiClient', () => {
       })
     );
     expect(pending.request.body.userAddress).toBeUndefined();
+    expect(pending.request.body.intentsFundingVersion).toBeUndefined();
     pending.flush({
       data: {
         protocol: 'near-intents',

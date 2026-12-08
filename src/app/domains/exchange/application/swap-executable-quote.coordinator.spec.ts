@@ -54,117 +54,62 @@ describe('SwapExecutableQuoteCoordinator', () => {
 
   afterEach(() => httpMock.verify());
 
-  it('lets the review dialog adopt the executable quote started on Review', fakeAsync(() => {
-    const pending = coordinator.start(request);
-    flushMicrotasks();
-    const first = httpMock.expectOne(
-      `${environment.apiUrl}/api/v1/swaps/prepare`
-    );
-    expect(first.request.body).toEqual(
-      jasmine.objectContaining({
-        providerId: 'one-click',
-        originAsset: request.originAsset,
-        amount: request.amount,
-        signerId: 'alice.near',
-      })
-    );
-    first.flush(prepareEnvelope('intent_sign'));
-
-    let adoptedAmount = '';
-    coordinator
-      .prepare(reviewRequest(), new AbortController().signal)
-      .then(result => {
-        adoptedAmount = result.amountOut;
-      });
-    flushMicrotasks();
-
-    httpMock.expectNone(`${environment.apiUrl}/api/v1/swaps/prepare`);
-    expect(adoptedAmount).toBe('900000');
-    expect(pending.cancel).toEqual(jasmine.any(Function));
-  }));
-
-  it('preserves wallet funding metadata on initial preparation and requote', fakeAsync(() => {
+  it('preserves MFE-owned funding and deadline through prepare and requote', fakeAsync(() => {
     const funding = { sourceAssetId: 'near:native', network: 'near:mainnet' };
-    coordinator.start({ ...request, ...funding });
-    flushMicrotasks();
-    const initial = httpMock.expectOne(
-      `${environment.apiUrl}/api/v1/swaps/prepare`
-    );
-    expect(initial.request.body).toEqual(jasmine.objectContaining(funding));
-    initial.flush(prepareEnvelope('intent_sign'));
-    coordinator.prepare(reviewRequest(funding), new AbortController().signal);
-    flushMicrotasks();
-    httpMock.expectNone(`${environment.apiUrl}/api/v1/swaps/prepare`);
-
-    coordinator.prepare(reviewRequest(funding), new AbortController().signal);
-    flushMicrotasks();
-    const retry = httpMock.expectOne(
-      `${environment.apiUrl}/api/v1/swaps/prepare`
-    );
-    expect(retry.request.body).toEqual(jasmine.objectContaining(funding));
-    retry.flush(prepareEnvelope('intent_sign'));
-    flushMicrotasks();
-  }));
-
-  for (const changed of [
-    { sourceAssetId: 'nep141:wrap.near' },
-    { network: 'near:testnet' },
-  ]) {
-    it(`does not adopt a preparation with different ${Object.keys(changed)[0]}`, fakeAsync(() => {
-      const funding = { sourceAssetId: 'near:native', network: 'near:mainnet' };
-      coordinator.start({ ...request, ...funding });
+    const executableRequest = reviewRequest({
+      ...funding,
+      intentsFundingVersion: '1.0.0',
+    });
+    for (let index = 0; index < 2; index++) {
+      let amountOut = '';
+      coordinator
+        .prepare(executableRequest, new AbortController().signal)
+        .then(result => {
+          amountOut = result.amountOut;
+        });
       flushMicrotasks();
-      httpMock
-        .expectOne(`${environment.apiUrl}/api/v1/swaps/prepare`)
-        .flush(prepareEnvelope('intent_sign'));
-      coordinator.prepare(
-        reviewRequest({ ...funding, ...changed }),
-        new AbortController().signal
-      );
-      flushMicrotasks();
-      const next = httpMock.expectOne(
+      const pending = httpMock.expectOne(
         `${environment.apiUrl}/api/v1/swaps/prepare`
       );
-      expect(next.request.body).toEqual(
-        jasmine.objectContaining({ ...funding, ...changed })
+      expect(pending.request.body).toEqual(
+        jasmine.objectContaining({
+          ...funding,
+          providerId: executableRequest.providerId,
+          deadline: executableRequest.deadline,
+          intentsFundingVersion: '1.0.0',
+          depositType: 'INTENTS',
+          refundType: 'INTENTS',
+          originAsset: executableRequest.originAsset,
+          amount: executableRequest.amount,
+          signerId: executableRequest.signerId,
+        })
       );
-      next.flush(prepareEnvelope('intent_sign'));
+      pending.flush(prepareEnvelope('intent_sign'));
       flushMicrotasks();
-    }));
-  }
+      expect(amountOut).toBe('900000');
+    }
+  }));
 
-  it('cancels the executable quote before it is prepared', fakeAsync(() => {
-    const pending = coordinator.start(request);
-    pending.cancel();
+  it('cancels an executable quote when the review aborts', fakeAsync(() => {
+    const controller = new AbortController();
+    let failure: unknown;
+    coordinator.prepare(reviewRequest(), controller.signal).catch(error => {
+      failure = error;
+    });
+    flushMicrotasks();
+    const pending = httpMock.expectOne(
+      `${environment.apiUrl}/api/v1/swaps/prepare`
+    );
+
+    controller.abort();
     flushMicrotasks();
 
-    httpMock.expectNone(`${environment.apiUrl}/api/v1/swaps/prepare`);
-    let rejected = false;
-    coordinator
-      .prepare(reviewRequest(), new AbortController().signal)
-      .catch(() => {
-        rejected = true;
-      });
-    flushMicrotasks();
-    httpMock
-      .expectOne(`${environment.apiUrl}/api/v1/swaps/prepare`)
-      .flush(prepareEnvelope('intent_sign'));
-    flushMicrotasks();
-    expect(rejected).toBeFalse();
+    expect(pending.cancelled).toBeTrue();
+    expect(failure).toBe(controller.signal.reason);
   }));
 
   it('rejects an executable quote whose funding mode does not match', fakeAsync(() => {
     let message = '';
-    const handle = coordinator.start({
-      ...request,
-      depositType: 'ORIGIN_CHAIN',
-      refundType: 'ORIGIN_CHAIN',
-    });
-    flushMicrotasks();
-    httpMock
-      .expectOne(`${environment.apiUrl}/api/v1/swaps/prepare`)
-      .flush(prepareEnvelope('intent_sign'));
-
     coordinator
       .prepare(
         reviewRequest({
@@ -177,9 +122,12 @@ describe('SwapExecutableQuoteCoordinator', () => {
         message = error instanceof Error ? error.message : '';
       });
     flushMicrotasks();
+    httpMock
+      .expectOne(`${environment.apiUrl}/api/v1/swaps/prepare`)
+      .flush(prepareEnvelope('intent_sign'));
+    flushMicrotasks();
 
     expect(message).toContain('does not match the requested funding source');
-    handle.cancel();
   }));
 
   function reviewRequest(

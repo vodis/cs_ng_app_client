@@ -36,6 +36,7 @@ export type SwapQuoteRequest = {
 
 export type SwapPrepareRequest = Omit<SwapQuoteRequest, 'dry'> & {
   providerId?: 'one-click' | 'solver-relay';
+  intentsFundingVersion?: '1.0.0';
 };
 
 type IntentSignExecutionPackage = {

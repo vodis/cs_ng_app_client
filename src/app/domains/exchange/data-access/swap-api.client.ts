@@ -1,7 +1,18 @@
 import { parseSwapHistory } from './swap-history.parser';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable, from, map, switchMap, timeout } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  firstValueFrom,
+  from,
+  fromEvent,
+  map,
+  of,
+  switchMap,
+  takeUntil,
+  timeout,
+} from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { AuthProviderService } from '@core/auth/auth-provider.service';
 import type { ApiResponseEnvelope } from '@mfe-contracts/api-envelope';
@@ -87,18 +98,43 @@ export class SwapApiClient {
   }
 
   getPolicy(): Observable<number> {
-    return this.httpClient
-      .get<{
-        data: { maxSlippageBps: number };
-      }>(`${environment.apiUrl}/api/v1/swaps/policy`)
-      .pipe(
-        map(response => {
-          const value = response.data.maxSlippageBps;
-          if (!Number.isInteger(value) || value < 1 || value > 10_000)
-            throw new Error('Invalid swap policy');
-          return value;
-        })
-      );
+    return this.readPolicy().pipe(
+      map(response => {
+        const value = response.data?.maxSlippageBps;
+        if (
+          typeof value !== 'number' ||
+          !Number.isInteger(value) ||
+          value < 1 ||
+          value > 10_000
+        )
+          throw new Error('Invalid swap policy');
+        return value;
+      })
+    );
+  }
+
+  async getIntentsFundingVersion(
+    signal: AbortSignal
+  ): Promise<'1.0.0' | undefined> {
+    signal.throwIfAborted();
+    const response = await firstValueFrom(
+      this.readPolicy().pipe(
+        timeout(5_000),
+        catchError(() => of(undefined)),
+        takeUntil(fromEvent(signal, 'abort'))
+      ),
+      { defaultValue: undefined }
+    );
+    signal.throwIfAborted();
+    return response?.data?.intentsFundingVersion === '1.0.0'
+      ? '1.0.0'
+      : undefined;
+  }
+
+  private readPolicy() {
+    return this.httpClient.get<{
+      data?: { maxSlippageBps?: unknown; intentsFundingVersion?: unknown };
+    }>(`${environment.apiUrl}/api/v1/swaps/policy`);
   }
 
   requestIndicativePreview(
@@ -297,6 +333,9 @@ export class SwapApiClient {
   private toPrepareBody(request: SwapPrepareRequest): Record<string, unknown> {
     return {
       providerId: request.providerId,
+      ...(request.intentsFundingVersion && {
+        intentsFundingVersion: request.intentsFundingVersion,
+      }),
       sourceAssetId: request.sourceAssetId,
       network: request.network,
       originAsset: request.originAsset,

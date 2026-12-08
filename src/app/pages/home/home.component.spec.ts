@@ -118,11 +118,6 @@ class SwapExecutableQuoteCoordinatorStub {
   public getSpendable = jasmine
     .createSpy('getSpendable')
     .and.returnValue(of('1200000000000000000000000'));
-  public lastCancel = jasmine.createSpy('cancelExecutableQuote');
-  public start = jasmine.createSpy('start').and.callFake(() => {
-    this.lastCancel = jasmine.createSpy('cancelExecutableQuote');
-    return { cancel: this.lastCancel };
-  });
 }
 
 class MarketSnapshotsServiceStub {
@@ -2016,7 +2011,6 @@ describe('HomeComponent market overview', () => {
     component.submitQuote();
 
     expect(component.quoteError).toBe('');
-    expect(component.reviewActionError).toBe('');
     expect(swapFlowFacade.refreshQuotePreview).toHaveBeenCalledWith(
       jasmine.objectContaining({
         amount: '2000000000000000000000000',
@@ -2024,37 +2018,16 @@ describe('HomeComponent market overview', () => {
     );
   });
 
-  it('shows insufficient balance on Review and cancels the executable quote', () => {
-    const balancesService = TestBed.inject(
-      WalletBalancesService
-    ) as unknown as WalletBalancesServiceStub;
-    const walletsService = TestBed.inject(
-      WalletsService
-    ) as unknown as WalletsServiceStub;
-    const swapFlowFacade = TestBed.inject(
-      SwapFlowFacade
-    ) as unknown as SwapFlowFacadeStub;
-    const quotes = TestBed.inject(
-      SwapExecutableQuoteCoordinator
-    ) as unknown as SwapExecutableQuoteCoordinatorStub;
-    const walletGateway = TestBed.inject(WalletGatewayBridgeService);
-    const openReview = spyOn(walletGateway, 'openSwapReview');
+  it('opens the MFE review even when the NEAR wallet balance is below the preview input', () => {
+    const balancesService = TestBed.inject(WalletBalancesServiceStub);
+    const walletsService = TestBed.inject(WalletsServiceStub);
+    const swapFlowFacade = TestBed.inject(SwapFlowFacadeStub);
+    const openReview = spyOn(
+      TestBed.inject(WalletGatewayBridgeService),
+      'openSwapReview'
+    );
     balancesService.balances = [
-      {
-        walletId: 'wallet-1',
-        walletAddress: 'alice.near',
-        chainType: 'near',
-        network: 'near:mainnet',
-        assetId: 'near:native',
-        symbol: 'NEAR',
-        decimals: 24,
-        balanceRaw: '1000000000000000000000000',
-        balanceDecimal: '1',
-        source: 'near_rpc',
-        fetchedAt: '2026-08-12T12:00:00.000Z',
-        expiresAt: '2099-08-12T12:00:15.000Z',
-        stale: false,
-      },
+      { ...nearBalance(), balanceRaw: '0', balanceDecimal: '0' },
     ];
 
     expectComparisonRequest({
@@ -2079,153 +2052,27 @@ describe('HomeComponent market overview', () => {
       amountOutAtomic: '1000000',
       expiresAt: '2099-01-01T00:00:00.000Z',
       traceId: 'trace-review',
-      raw: { amountOut: '1000000' },
+      raw: {},
     });
 
+    const balanceRequests = balancesService.calls.length;
     component.submitQuote();
 
-    expect(component.quoteError).toBe('');
-    expect(component.primaryActionLabel()).toBe('Insufficient NEAR balance');
-    expect(component.isPrimaryActionDisabled()).toBeFalse();
-    fixture.detectChanges();
-    const action = (fixture.nativeElement as HTMLElement).querySelector(
-      '.connectMain'
-    );
-    expect(action?.textContent?.trim()).toBe('INSUFFICIENT NEAR BALANCE');
-    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(
-      'balance is loading'
-    );
-    expect(quotes.start).toHaveBeenCalledWith(
+    expect(openReview).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({
-        authMethod: 'near',
-        depositType: 'INTENTS',
-        refundType: 'INTENTS',
+        contractVersion: '2.0.0',
+        traceId: 'trace-review',
+        input: jasmine.objectContaining({
+          account: 'alice.near',
+          amount: '2000000000000000000000000',
+          source: jasmine.objectContaining({ assetId: 'near:native' }),
+          network: jasmine.objectContaining({ id: 'near:mainnet' }),
+        }),
       })
     );
-    expect(quotes.lastCancel).toHaveBeenCalled();
-    expect(openReview).not.toHaveBeenCalled();
-    expect(
-      balancesService.calls.some(
-        call =>
-          call.walletAddress === 'alice.near' &&
-          call.assetIds?.[0] === 'near:native'
-      )
-    ).toBeTrue();
+    expect(balancesService.calls.length).toBe(balanceRequests);
+    expect(component.quoteError).toBe('');
   });
-
-  for (const route of [
-    {
-      symbol: 'ETH',
-      blockchain: 'eth',
-      chainType: 'ethereum',
-      account: '0xAbC',
-      network: 'eip155:1',
-      assetId: 'nep141:eth.omft.near',
-      balanceAssetId: 'eip155:1/native',
-    },
-    {
-      symbol: 'GRAM',
-      blockchain: 'ton',
-      chainType: 'ton',
-      account: 'EQtonAccount',
-      network: 'ton:mainnet',
-      assetId: 'nep245:v2_1.omni.hot.tg:1117_',
-      balanceAssetId: 'ton:native',
-    },
-    {
-      symbol: 'USDC',
-      blockchain: 'near',
-      chainType: 'near',
-      account: 'alice.near',
-      network: 'near:mainnet',
-      assetId: '1cs_v1:near:nep141:usdc.near',
-      balanceAssetId: undefined,
-    },
-  ] satisfies Array<{
-    symbol: string;
-    blockchain: string;
-    chainType: 'ethereum' | 'ton' | 'near';
-    account: string;
-    network: string;
-    assetId: string;
-    balanceAssetId: string | undefined;
-  }>) {
-    it(`confirms ${route.symbol} aliases while rejecting foreign accounts, networks and assets`, () => {
-      expectComparisonRequest({
-        base: 'USDC',
-        quote: 'NEAR',
-        timeframe: '1H',
-      }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
-      TestBed.inject(WalletsServiceStub).account.next({
-        account: route.account,
-        chainId: route.chainType === 'ethereum' ? 1 : null,
-        identity: {
-          address: route.account,
-          chainType: route.chainType,
-          connectorId: 'test',
-          walletType: 'external',
-        },
-      });
-      component.fromToken = {
-        ...component.fromToken,
-        ...route,
-        name: route.symbol,
-        decimals: 6,
-      };
-      component.toToken = {
-        ...component.toToken,
-        assetId: 'destination',
-        blockchain: route.blockchain,
-      };
-      component.amount = '1';
-      TestBed.inject(SwapFlowFacadeStub).emitQuote({
-        amountOut: '1000000',
-        amountOutAtomic: '1000000',
-        expiresAt: '2099-01-01T00:00:00.000Z',
-        raw: {},
-      });
-      const balance: WalletBalance = {
-        ...nearBalance(),
-        network: route.network,
-        walletAddress:
-          route.chainType === 'ethereum'
-            ? route.account.toLowerCase()
-            : route.account,
-        assetId: route.balanceAssetId ?? 'nep141:usdc.near',
-        balanceRaw: '2000000',
-        decimals: 6,
-      };
-      const load = spyOn(
-        TestBed.inject(WalletBalancesService),
-        'loadBalancesWithMeta'
-      );
-      const open = spyOn(
-        TestBed.inject(WalletGatewayBridgeService),
-        'openSwapReview'
-      );
-      for (const invalid of [
-        { ...balance, walletAddress: 'other-account' },
-        { ...balance, network: 'other-network' },
-        { ...balance, assetId: 'other-asset' },
-      ]) {
-        load.and.returnValue(of({ balances: [invalid], partial: false }));
-        component.submitQuote();
-        expect(open).not.toHaveBeenCalled();
-        expect(component.reviewActionError).toBe(
-          `Could not confirm ${route.symbol} balance`
-        );
-      }
-      load.and.returnValue(of({ balances: [balance], partial: false }));
-      component.submitQuote();
-      expect(component.reviewActionError).toBe('');
-      expect(open).toHaveBeenCalledTimes(1);
-      expect(load).toHaveBeenCalledWith({
-        walletAddress: route.account,
-        network: route.network,
-        assetIds: [route.assetId],
-      });
-    });
-  }
 
   it('treats a sell-amount edit as an exact-input swap', () => {
     expectComparisonRequest({
@@ -2841,7 +2688,7 @@ describe('HomeComponent market overview', () => {
     );
   });
 
-  it('shows stale balances but does not use them to authorize a quote', () => {
+  it('leaves authorization to MFE review when the displayed balance is stale', () => {
     const balancesService = TestBed.inject(
       WalletBalancesService
     ) as unknown as WalletBalancesServiceStub;
@@ -2880,9 +2727,6 @@ describe('HomeComponent market overview', () => {
     const swapFlowFacade = TestBed.inject(
       SwapFlowFacade
     ) as unknown as SwapFlowFacadeStub;
-    const quotes = TestBed.inject(
-      SwapExecutableQuoteCoordinator
-    ) as unknown as SwapExecutableQuoteCoordinatorStub;
     const openReview = spyOn(
       TestBed.inject(WalletGatewayBridgeService),
       'openSwapReview'
@@ -2897,11 +2741,7 @@ describe('HomeComponent market overview', () => {
     component.submitQuote();
 
     expect(component.quoteError).toBe('');
-    expect(component.primaryActionLabel()).toBe(
-      'Could not confirm NEAR balance'
-    );
-    expect(quotes.lastCancel).toHaveBeenCalled();
-    expect(openReview).not.toHaveBeenCalled();
+    expect(openReview).toHaveBeenCalledTimes(1);
   });
 
   it('does not loop balance requests when the source is stale and another balance is fresh', () => {
@@ -3184,73 +3024,6 @@ describe('HomeComponent market overview', () => {
       })
     );
     expect(component.quoteError).toBe('');
-  });
-
-  it('does not authorize review from an expired balance', () => {
-    const balancesService = TestBed.inject(
-      WalletBalancesService
-    ) as unknown as WalletBalancesServiceStub;
-    const walletsService = TestBed.inject(
-      WalletsService
-    ) as unknown as WalletsServiceStub;
-    balancesService.balances = [
-      {
-        walletId: 'wallet-1',
-        walletAddress: 'alice.near',
-        chainType: 'near',
-        network: 'near:mainnet',
-        assetId: 'near:native',
-        symbol: 'NEAR',
-        decimals: 24,
-        balanceRaw: '2000000000000000000000000',
-        balanceDecimal: '2',
-        source: 'near_rpc',
-        fetchedAt: '2026-08-12T12:00:00.000Z',
-        expiresAt: '2026-08-12T12:00:15.000Z',
-        stale: false,
-      },
-    ];
-
-    expectComparisonRequest({
-      base: 'USDC',
-      quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
-
-    walletsService.account.next({ account: 'alice.near', chainId: null });
-    component.fromToken = {
-      ...component.toToken,
-      symbol: 'NEAR',
-      decimals: 24,
-    };
-    component.amount = '1';
-
-    expect(component.balanceLabel(component.fromToken)).toBe('Balance: 2 NEAR');
-    const swapFlowFacade = TestBed.inject(
-      SwapFlowFacade
-    ) as unknown as SwapFlowFacadeStub;
-    const openReview = spyOn(
-      TestBed.inject(WalletGatewayBridgeService),
-      'openSwapReview'
-    );
-    swapFlowFacade.emitQuote({
-      amountOut: '1000000',
-      amountOutAtomic: '1000000',
-      expiresAt: '2099-01-01T00:00:00.000Z',
-      traceId: 'trace-expired',
-      raw: { amountOut: '1000000' },
-    });
-
-    component.submitQuote();
-
-    expect(
-      balancesService.calls.some(call => call.assetIds?.[0] === 'near:native')
-    ).toBeTrue();
-    expect(component.quoteError).toBe('');
-    expect(component.primaryActionLabel()).toBe(
-      'Could not confirm NEAR balance'
-    );
-    expect(openReview).not.toHaveBeenCalled();
   });
 
   it('prefers backend formatted quote amount from nested quote response', () => {
