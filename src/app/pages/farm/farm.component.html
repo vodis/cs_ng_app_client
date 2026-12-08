@@ -30,8 +30,7 @@
       [statusLabel]="product.statusLabel"
       [statusTone]="product.statusTone"
       [description]="product.description"
-      [ctaLabel]="product.ctaLabel"
-      (ctaPressed)="onProductCta(product)">
+      [ctaLabel]="product.ctaLabel ?? ''">
       <svg
         csCatalogIcon
         class="bots-page__icon"

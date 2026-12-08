@@ -8,7 +8,8 @@ export type GrowCatalogItem = {
   readonly statusLabel: string;
   readonly statusTone: CsCatalogCardStatusTone;
   readonly description: string;
-  readonly ctaLabel: string;
+  /** Omit until a real product/subscription action exists. */
+  readonly ctaLabel?: string;
 };
 
 @Component({
@@ -42,7 +43,6 @@ export class FarmComponent {
       statusTone: 'neutral',
       description:
         'A curated vault surface for supported assets. Metrics appear when live data is available.',
-      ctaLabel: 'Notify me',
     },
     {
       id: 'liquidity-route',
@@ -52,15 +52,10 @@ export class FarmComponent {
       statusTone: 'neutral',
       description:
         'Route idle balances into supported liquidity paths without inventing reward figures.',
-      ctaLabel: 'Notify me',
     },
   ];
 
   public onReadMore(): void {
     window.open('https://docs.craftscript.com/', '_blank', 'noopener');
-  }
-
-  public onProductCta(product: GrowCatalogItem): void {
-    console.info(`[grow] CTA for ${product.id}`);
   }
 }
