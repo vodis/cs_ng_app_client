@@ -24,7 +24,9 @@ import { CsTranslationsModule } from '@vodis/cs-foundation/angular';
 import { RecipientAddressPanelComponent } from '@shared/components/recipient-address-panel/recipient-address-panel.component';
 import { AddFundsPanelComponent } from './components/add-funds-panel/add-funds-panel.component';
 import {
+  CsCatalogCardComponent,
   CsCloseButtonComponent,
+  CsExplainerBannerComponent,
   CsSwapSettingsComponent,
 } from '@vodis/cs-ui/angular';
 
@@ -47,6 +49,8 @@ const AngularMaterial = [
     WalletAccountComponent,
     AvatarComponent,
     CsCloseButtonComponent,
+    CsCatalogCardComponent,
+    CsExplainerBannerComponent,
     CsSwapSettingsComponent,
   ],
   declarations: [
@@ -77,6 +81,8 @@ const AngularMaterial = [
     TokenSelectPanelComponent,
     RecipientAddressPanelComponent,
     CsCloseButtonComponent,
+    CsCatalogCardComponent,
+    CsExplainerBannerComponent,
     CsSwapSettingsComponent,
     AddFundsPanelComponent,
     LiveChartComponent,
