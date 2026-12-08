@@ -294,16 +294,17 @@ app-account-sessions .profile-shell {
   }
 
   &__fund-action {
+    position: relative;
     display: inline-flex;
     width: 100%;
     min-width: 0;
     height: 2.625rem;
     min-height: 2.5rem;
     max-height: 2.75rem;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
-    padding: 0.3rem 0.4rem;
+    padding: 0.3rem 0.55rem;
     border: 1px solid rgb(255 255 255 / 14%);
     border-radius: 0.55rem;
     background: rgb(255 255 255 / 4%);
@@ -311,7 +312,7 @@ app-account-sessions .profile-shell {
     cursor: pointer;
     font-size: 0.8125rem;
     font-weight: 600;
-    gap: 0.12rem;
+    gap: 0.3rem;
     line-height: 1.15;
     transition:
       border-color 160ms ease,
@@ -362,11 +363,14 @@ app-account-sessions .profile-shell {
   }
 
   &__fund-soon {
-    padding: 0.05rem 0.35rem;
+    position: absolute;
+    top: 0.2rem;
+    right: 0.25rem;
+    padding: 0.05rem 0.3rem;
     border-radius: 9999px;
     background: rgb(254 108 0 / 12%);
     color: var(--primary-text-color);
-    font-size: 0.625rem;
+    font-size: 0.5625rem;
     font-weight: 700;
     letter-spacing: 0.02em;
     line-height: 1.2;
@@ -512,19 +516,19 @@ app-account-sessions .profile-shell {
     }
 
     &__complete-bar {
-      flex-direction: row;
-      flex-wrap: nowrap;
+      min-height: 2.625rem;
+      flex-flow: row wrap;
       align-items: center;
       justify-content: space-between;
-      min-height: 2.625rem;
       gap: 0.75rem;
     }
 
     &__complete-bar .profile-shell__fund-actions--toolbar {
       display: flex;
       width: auto;
-      flex: 0 0 auto;
-      flex-wrap: nowrap;
+      max-width: 100%;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
       justify-content: flex-end;
       gap: 0.5rem;
       grid-template-columns: none;
@@ -561,12 +565,13 @@ app-account-sessions .profile-shell {
       display: none;
     }
 
+    // Tablet: short labels so Send/Add stay readable beside "Onboarding completed".
     &__fund-label--long {
-      display: inline;
+      display: none;
     }
 
     &__fund-label--short {
-      display: none;
+      display: inline;
     }
 
     &__fund-action {
@@ -576,8 +581,8 @@ app-account-sessions .profile-shell {
       max-height: 2.75rem;
       flex: 0 0 auto;
       flex-direction: row;
-      padding: 0 0.9rem;
-      font-size: 0.9375rem;
+      padding: 0 0.75rem;
+      font-size: 0.875rem;
       gap: 0.35rem;
     }
 
@@ -594,7 +599,50 @@ app-account-sessions .profile-shell {
     }
   }
 
+  @media (width >= 768px) and (width < 1100px) {
+    &__top {
+      grid-template-columns: 1fr;
+    }
+
+    &__complete-bar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    &__complete-bar .profile-shell__fund-actions--toolbar {
+      width: 100%;
+      justify-content: stretch;
+    }
+
+    &__complete-bar .profile-shell__fund-action {
+      flex: 1 1 0;
+      justify-content: center;
+    }
+  }
+
   @media (width >= 1100px) {
+    &__complete-bar {
+      flex-wrap: nowrap;
+    }
+
+    &__complete-bar .profile-shell__fund-actions--toolbar {
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
+    }
+
+    &__fund-label--long {
+      display: inline;
+    }
+
+    &__fund-label--short {
+      display: none;
+    }
+
+    &__fund-action {
+      padding: 0 0.9rem;
+      font-size: 0.9375rem;
+    }
+
     &__onboarding:not(.profile-shell__onboarding--expanded)
       .profile-shell__onboarding-body,
     &__onboarding--expanded .profile-shell__onboarding-body {
@@ -781,11 +829,15 @@ app-account-sessions .profile-shell {
   }
 
   &__wallet-session-title {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
+    align-items: baseline;
     color: var(--gray-30);
     font-size: 0.92rem;
     font-weight: 600;
     line-height: 1.25;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
   }
 
   &__wallet-session-hint {
@@ -1005,12 +1057,28 @@ app-account-sessions .profile-shell {
   }
 
   &__wallet-address {
+    display: inline-flex;
     min-width: 0;
+    max-width: 100%;
+    align-items: baseline;
     color: var(--main-text-color);
     font-size: 0.95rem;
     font-weight: 600;
     line-height: 1.25;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+  }
+
+  // Keep the last 4 characters when Make active / Remove squeeze the row.
+  &__wallet-address-prefix {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__wallet-address-mark,
+  &__wallet-address-suffix {
+    flex-shrink: 0;
   }
 
   &__wallet-copy {
@@ -1314,6 +1382,11 @@ app-account-sessions .profile-shell {
     // Header owns Analyze AI on mobile — hide the fund-actions duplicate.
     &__fund-action--ai {
       display: none;
+    }
+
+    // Send / Add / Exchange — equal thirds (AI is display:none above).
+    &__fund-actions {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 
@@ -1808,6 +1881,21 @@ app-account-sessions .profile-shell {
     }
   }
 
+  // Keep the month calendar through tablet — year heatmap needs desktop width.
+  @media (width >= 768px) and (width < 1100px) {
+    &__heatmap--year {
+      display: none;
+    }
+
+    &__heatmap--month {
+      display: flex;
+      width: 100%;
+      gap: 0.85rem;
+
+      --month-cell-gap: 0.35rem;
+    }
+  }
+
   @media (width >= 768px) {
     &__panel--activity {
       // Full dashboard width — edges match the shared shell container.
@@ -1893,18 +1981,50 @@ app-account-sessions .profile-shell {
       line-height: 1.35;
     }
 
-    &__heatmap--year {
-      --heatmap-gap: 3px;
-      grid-area: heatmap;
-      align-self: start;
-      justify-self: stretch;
+    &__heatmap--year,
+    &__heatmap--month {
       width: 100%;
       min-width: 0;
+      grid-area: heatmap;
+    }
+
+    &__heatmap--year {
+      --heatmap-gap: 3px;
     }
 
     &__heatmap-block {
-      flex: 1 1 auto;
       min-width: 0;
+      flex: 1 1 auto;
+    }
+  }
+
+  @media (width >= 768px) and (width < 1100px) {
+    &__panel--activity {
+      padding: 1.5rem 1.25rem 1.75rem;
+    }
+
+    &__activity {
+      gap: 1.25rem;
+      grid-template-areas:
+        'title'
+        'stats'
+        'heatmap';
+      grid-template-columns: 1fr;
+    }
+
+    &__activity-stats {
+      padding-right: 0;
+      padding-left: 0;
+    }
+  }
+
+  @media (width >= 1100px) {
+    &__heatmap--year {
+      display: flex;
+    }
+
+    &__heatmap--month {
+      display: none;
     }
   }
 
@@ -2141,15 +2261,55 @@ app-account-sessions .profile-shell {
   }
 }
 
+// Stack Profile cards before desktop — 2-up at 768px collides Wallets/Balances.
+@media (width < 1100px) {
+  app-profile .profile-shell,
+  app-account-sessions .profile-shell {
+    &__grid {
+      grid-template-columns: 1fr;
+    }
+
+    &__wallet-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.65rem;
+    }
+
+    &__wallet-side {
+      display: flex;
+      width: 100%;
+      min-width: 0;
+      flex: none;
+      flex-flow: row wrap;
+      align-items: center;
+      justify-content: space-between;
+      padding-left: 0;
+      gap: 0.45rem 0.75rem;
+    }
+
+    &__wallet-side-actions {
+      display: flex;
+      max-width: 100%;
+      flex: 0 0 auto;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      margin-left: auto;
+      gap: 0.35rem 0.5rem;
+    }
+
+    &__wallet-action {
+      min-width: 0;
+      max-width: 100%;
+    }
+  }
+}
+
 @media (width <= 720px) {
   app-profile .profile-shell,
   app-account-sessions .profile-shell {
     &__token-balances {
       display: none;
-    }
-
-    &__grid {
-      grid-template-columns: 1fr;
     }
 
     &__wallet-connect {

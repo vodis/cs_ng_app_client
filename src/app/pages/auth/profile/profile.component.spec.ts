@@ -468,6 +468,16 @@ describe('ProfileComponent', () => {
     expect(router.navigateByUrl).toHaveBeenCalledWith('/en/portfolio');
   });
 
+  it('keeps a visible address suffix for long wallet ids', () => {
+    expect(component.addressDisplayParts('0x1234567890abcdef')).toEqual({
+      prefix: '0x1234',
+      suffix: 'cdef',
+    });
+    expect(component.shortAddress('0x1234567890abcdef')).toBe('0x1234...cdef');
+    expect(component.addressDisplayParts('alice.near')).toBeNull();
+    expect(component.shortAddress('alice.near')).toBe('alice.near');
+  });
+
   it('does not claim a zero portfolio before a wallet is selected', () => {
     expect(component.usdBalanceLabel()).toBe('Select a wallet');
     expect(component.usdChangeLabel()).toBe('+$0.00');
