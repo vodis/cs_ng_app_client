@@ -9,6 +9,7 @@ export type BotCatalogItem = {
   readonly id: string;
   readonly title: string;
   readonly source: string;
+  /** Catalog availability only — not per-account runtime state. */
   readonly statusLabel: string;
   readonly statusTone: CsCatalogCardStatusTone;
   readonly description: string;
@@ -27,50 +28,48 @@ export type BotCatalogItem = {
 export class ProposalComponent {
   public readonly explainerTitle = 'Bots automate routine DeFi work';
   public readonly explainerBody =
-    'Browse CraftScript agents and check their status as they ship. No invented yields — only real bot state we can show today.';
+    'Browse upcoming CraftScript agents as previews. Live per-account status appears when each bot is connected to real runtime data.';
 
   public readonly explainerColumns: readonly CsExplainerColumn[] = [
     {
       heading: 'Browse',
-      body: 'Scan available bots and see whether each one is active or paused.',
+      body: 'Scan the catalog of agents we plan to ship — cards are product previews, not live account state.',
     },
     {
       heading: 'Watch',
-      body: 'Check back as new agents launch. Detail and control screens arrive with each product.',
+      body: 'Check back as new agents launch. Detail, control, and real status arrive with each product.',
     },
   ];
 
   /**
-   * Catalog entries with only fields we can stand behind today.
-   * Metric / progress / social / CTA slots stay empty until real data or routes exist.
+   * Catalog previews only. No Active/Paused runtime badges until authoritative
+   * bot state is available per account.
    */
   public readonly bots: readonly BotCatalogItem[] = [
     {
       id: 'rebalance',
       title: 'Rebalance Guard',
       source: 'CraftScript',
-      statusLabel: 'Paused',
-      statusTone: 'warning',
+      statusLabel: 'Preview',
+      statusTone: 'neutral',
       description:
         'Watches portfolio weights and prepares rebalance steps when bands drift.',
-      metricLabel: 'Not run yet',
     },
     {
       id: 'limit-watch',
       title: 'Limit Watch',
       source: 'CraftScript',
-      statusLabel: 'Paused',
-      statusTone: 'warning',
+      statusLabel: 'Preview',
+      statusTone: 'neutral',
       description:
         'Tracks target prices for selected pairs and surfaces alerts when levels hit.',
-      metricLabel: 'Not run yet',
     },
     {
       id: 'session-health',
       title: 'Session Health',
       source: 'CraftScript',
-      statusLabel: 'Active',
-      statusTone: 'success',
+      statusLabel: 'Preview',
+      statusTone: 'neutral',
       description:
         'Summarizes wallet session health so you can reconnect before a trade fails.',
       meta: [{ label: 'Scope', value: 'Account' }],
