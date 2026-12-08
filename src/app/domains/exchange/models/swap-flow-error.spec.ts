@@ -4,6 +4,7 @@ import {
   SwapFlowException,
   parseApiErrorEnvelope,
   parseSwapFlowError,
+  swapRecoveryMessage,
   toSwapFlowError,
 } from './swap-flow-error';
 
@@ -95,6 +96,32 @@ describe('swap flow error utilities', () => {
       retryable: false,
       step: 'requestingQuote',
     });
+  });
+
+  it('keeps the ROUTE_UNAVAILABLE code from a 1Click no-route quote error and shows a clear message', () => {
+    const flowError = toSwapFlowError(
+      'requestingQuote',
+      {
+        status: 400,
+        error: {
+          code: 'ROUTE_UNAVAILABLE',
+          message: 'Quoting for this pair is not available',
+          correlationId: '3ade8f06-37ae-47be-9fe0-6c0f865fa0fa',
+          path: '/v0/quote',
+        },
+      },
+      'Quote request failed'
+    );
+
+    expect(flowError).toEqual({
+      code: 'ROUTE_UNAVAILABLE',
+      message: 'Quoting for this pair is not available',
+      retryable: false,
+      step: 'requestingQuote',
+    });
+    expect(swapRecoveryMessage(flowError)).toBe(
+      "This pair isn't available right now. Choose another token or network, or try again later."
+    );
   });
 
   it('preserves retryability from a typed nested backend error', () => {
