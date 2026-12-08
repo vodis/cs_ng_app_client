@@ -31,6 +31,19 @@ guide is added, renamed, or removed.
 - Do not open PRs from `develop` directly to `master`/`main`; keep PRs small and
   free of unrelated history.
 
+## Pull request descriptions
+
+Every pull request must use [`.github/pull_request_template.md`](.github/pull_request_template.md).
+Any AI agent that opens a PR must:
+
+- fill in every section of the template and never open a PR with an empty
+  description;
+- attach before/after screenshots (desktop, tablet and mobile) for UI changes;
+- include a Mermaid diagram (sequence or flow) of the new or changed flow for
+  logic changes;
+- link the Linear issue (`CS-XX`) and give the reviewer steps to test;
+- add no AI watermarks or `Co-authored-by` trailers to commits or the PR body.
+
 ## Mission
 
 - Keep this repo stable as the host shell app.
