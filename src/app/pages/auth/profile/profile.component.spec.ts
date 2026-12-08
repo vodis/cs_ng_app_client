@@ -12,6 +12,7 @@ import { Router } from '@angular/router';
 import { AuthSessionService } from '@core/auth/auth-session.service';
 import type { AuthSession, BackendWallet } from '@core/auth/auth-session.types';
 import { LocalizedRoutingService } from '@core/routing/localized-routing.service';
+import type { TelemetryGateway } from '@core/telemetry/telemetry-gateway.service';
 import { LastConnectedWallet } from '@domains/wallet/models/wallet.models';
 import { WalletsService } from '@shared/mfe/wallets/wallets.service';
 import { WalletGatewayBridgeService } from '@shared/mfe/wallets/wallet-gateway.bridge.service';
@@ -26,6 +27,7 @@ import { ExchangeAssetsService } from '@shared/services/exchange-assets.service'
 
 describe('ProfileComponent', () => {
   let deposits: jasmine.SpyObj<DepositApiService>;
+  let telemetry: jasmine.SpyObj<TelemetryGateway>;
   let activeWallet: jasmine.SpyObj<ActiveWalletFacade>;
   let component: ProfileComponent;
   let settlementSubject: Subject<SwapSettlementResult>;
@@ -253,6 +255,9 @@ describe('ProfileComponent', () => {
     deposits = jasmine.createSpyObj<DepositApiService>('DepositApiService', [
       'create',
     ]);
+    telemetry = jasmine.createSpyObj<TelemetryGateway>('TelemetryGateway', [
+      'track',
+    ]);
     Object.defineProperty(authSession, 'session', {
       get: () => sessionSubject.value,
     });
@@ -265,7 +270,8 @@ describe('ProfileComponent', () => {
       portfolioApi,
       activeWallet,
       exchangeAssets,
-      deposits
+      deposits,
+      telemetry
     );
     component = new ProfileComponent(profile, new MockProfileActivitySource());
     component.ngOnInit();
@@ -925,6 +931,29 @@ describe('ProfileComponent', () => {
     expect(component.profile.depositInstructions).toBeNull();
     expect(component.profile.addFundsOpen).toBeFalse();
     expect(component.profile.depositLoading).toBeFalse();
+    expect(telemetry.track).not.toHaveBeenCalled();
+  });
+
+  it('ignores a pending deposit rejection after sign-out', async () => {
+    sessionSubject.next(linkedWalletSession);
+    await component.openAddFunds();
+    const token = {
+      ...component.profile.addFundsTokens[0],
+      sourceNetwork: 'eip155:8453',
+    };
+    let rejectDeposit: (reason: Error) => void = () => undefined;
+    deposits.create.and.returnValue(
+      new Promise((_, reject) => (rejectDeposit = reject))
+    );
+
+    const pending = component.profile.requestDeposit({ token, amount: '1' });
+    sessionSubject.next(null);
+    rejectDeposit(new Error('provider unavailable'));
+    await pending;
+
+    expect(component.profile.depositError).toBe('');
+    expect(component.profile.depositLoading).toBeFalse();
+    expect(telemetry.track).not.toHaveBeenCalled();
   });
 
   it('shows provider rejection without a fallback address', async () => {
@@ -941,6 +970,14 @@ describe('ProfileComponent', () => {
     expect(component.profile.depositInstructions).toBeNull();
     expect(component.profile.depositError).toContain('unavailable');
     expect(component.profile.depositLoading).toBeFalse();
+    expect(telemetry.track).toHaveBeenCalledOnceWith(
+      'deposit.started',
+      'failed',
+      {
+        network: 'eip155:8453',
+        error_category: 'unavailable',
+      }
+    );
   });
 
   it('opens the wallet modal for the next wallet onboarding step', async () => {

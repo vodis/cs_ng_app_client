@@ -296,10 +296,11 @@ export class ProfileFacade implements OnDestroy {
     this.depositInstructions = null;
     this.depositError = '';
     this.depositLoading = false;
-    const wallet = this.authSession.session?.wallets.find(
+    const session = this.authSession.session;
+    const wallet = session?.wallets.find(
       item => item.isPrimary && !item.deletedAt
     );
-    if (!this.addFundsOpen || !wallet || !token.sourceNetwork) {
+    if (!this.addFundsOpen || !session || !wallet || !token.sourceNetwork) {
       this.depositError =
         'Select an active wallet and a supported network to receive funds.';
       return;
@@ -313,22 +314,31 @@ export class ProfileFacade implements OnDestroy {
         wallet.address,
         amount
       );
-      if (generation === this.depositGeneration)
-        this.depositInstructions = instructions;
+      if (!this.isCurrentDeposit(generation, session)) return;
+      this.depositInstructions = instructions;
       this.telemetry?.track('deposit.started', 'succeeded', {
         network: token.sourceNetwork,
       });
     } catch (error) {
+      if (!this.isCurrentDeposit(generation, session)) return;
       this.telemetry?.track('deposit.started', 'failed', {
         network: token.sourceNetwork,
         error_category: telemetryErrorCategory(error),
       });
-      if (generation === this.depositGeneration)
-        this.depositError =
-          'Deposit instructions are unavailable for this wallet and network. Try again or select another network.';
+      this.depositError =
+        'Deposit instructions are unavailable for this wallet and network. Try again or select another network.';
     } finally {
       if (generation === this.depositGeneration) this.depositLoading = false;
     }
+  }
+
+  private isCurrentDeposit(generation: number, session: AuthSession): boolean {
+    const current = this.authSession.session;
+    return (
+      generation === this.depositGeneration &&
+      current?.user.id === session.user.id &&
+      current.user.sessionId === session.user.sessionId
+    );
   }
 
   /** Load / retry depositable assets for the Add Funds drawer. */

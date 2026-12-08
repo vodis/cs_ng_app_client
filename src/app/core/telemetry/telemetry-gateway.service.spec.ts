@@ -118,13 +118,13 @@ describe('TelemetryGateway', () => {
   it('sends queued events with sendBeacon when the page is hidden', async () => {
     const gateway = create();
     gateway.init();
-    gateway.track('wallet.connect', 'succeeded', { network: 'near:mainnet' });
+    gateway.track('swap.quote', 'succeeded', { network: 'near:mainnet' });
     spyOnProperty(document, 'visibilityState').and.returnValue('hidden');
     document.dispatchEvent(new Event('visibilitychange'));
 
     expect(beaconSpy).toHaveBeenCalledTimes(1);
     expect(beaconSpy.calls.mostRecent().args[0]).toBe(URL);
-    expect((await beaconBody()).events[0].eventName).toBe('wallet.connect');
+    expect((await beaconBody()).events[0].eventName).toBe('swap.quote');
     expect(fetchSpy).not.toHaveBeenCalled();
     gateway.ngOnDestroy();
   });
@@ -133,7 +133,7 @@ describe('TelemetryGateway', () => {
     beaconSpy.and.returnValue(false);
     const gateway = create();
     gateway.init();
-    gateway.track('wallet.connect', 'succeeded');
+    gateway.track('swap.quote', 'succeeded');
     window.dispatchEvent(new Event('pagehide'));
 
     expect(beaconSpy).toHaveBeenCalledTimes(1);
@@ -265,7 +265,7 @@ describe('TelemetryGateway', () => {
 
   it('never sends personal identifiers in the payload', fakeAsync(() => {
     const gateway = create();
-    gateway.track('wallet.connect', 'succeeded', {
+    gateway.track('swap.quote', 'succeeded', {
       network: 'near:mainnet',
       wallet_type: 'external',
       email: 'alice@example.com',

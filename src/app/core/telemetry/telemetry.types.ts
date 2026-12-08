@@ -3,7 +3,6 @@ export type TelemetryLoginEventName = 'auth.login' | 'account.login.passkey';
 export type TelemetryEventName =
   | TelemetryLoginEventName
   | 'page.view'
-  | 'wallet.connect'
   | 'account.passkey.link'
   | 'swap.quote'
   | 'deposit.started'

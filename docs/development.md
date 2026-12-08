@@ -374,12 +374,20 @@ queued or sent. Google Analytics is unaffected and runs in parallel.
   the same on retry. The anonymous browser ID is random and rotates every 24
   hours and on sign-out.
 - With the flag on, successful sign-in uses the bearer-authenticated
-  `POST /api/v1/product-events/batch/sign-in` endpoint. Enable the flag after the
-  backend migration and account-key secret are in place.
+  `POST /api/v1/product-events/batch/sign-in` endpoint. Keep the client flag
+  disabled until the telemetry migration is applied, the backend's
+  `ANALYTICS_ACCOUNT_KEY_SECRET` is provisioned for the environment, and the
+  authenticated endpoint is verified. Follow the
+  [backend rollout requirements](https://github.com/vodis/cs_nestjs_backend/blob/develop/docs/ORCHESTRATOR_INTEGRATION.md)
+  for secret custody and migration details.
 - Page views send the route template (`/swap/[id]`), never the real URL or
   query string. Properties are limited to `route`, `network`, `wallet_type` and
   `error_category`; never add emails, addresses, account names, tokens or
-  amounts. `swap.confirmed` is recorded by the backend, not the client.
+  amounts.
+- The wallet MFE records explicit `wallet.connect` outcomes. The host does
+  not count active-wallet changes or silent restoration as connection attempts.
+- The `swap.confirmed` funnel step requires a verified authoritative producer
+  before the quote-to-confirmed metric can be used.
 - Global Privacy Control and Do-Not-Track disable the gateway entirely.
 - Delivery is best effort: failures are silent, retried at most once, then the
   batch is dropped.
