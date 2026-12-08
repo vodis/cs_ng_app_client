@@ -352,7 +352,11 @@ export class SwapHistoryComponent {
   }
 
   paidLabel(item: SwapHistoryItem): string {
-    return item.receipt?.amountIn ? 'Settled' : 'Quoted';
+    if (item.receipt?.amountIn) {
+      return 'Settled';
+    }
+    // Sent only after deposit/tx evidence — not while awaiting approval or deposit.
+    return this.hasTransferEvidence(item) ? 'Sent' : 'Quoted';
   }
 
   receivedAmount(item: SwapHistoryItem): string {
@@ -367,9 +371,25 @@ export class SwapHistoryComponent {
   }
 
   receivedLabel(item: SwapHistoryItem): string {
-    return item.status === 'SUCCESS' && item.receipt?.amountOut
-      ? 'Settled'
-      : 'Quoted';
+    if (item.status === 'SUCCESS' && item.receipt?.amountOut) {
+      return 'Settled';
+    }
+    return this.hasTransferEvidence(item) ? 'Expected' : 'Quoted';
+  }
+
+  /** True when a deposit or on-chain transfer has been observed. */
+  private hasTransferEvidence(item: SwapHistoryItem): boolean {
+    if ((item.receipt?.transactions?.length ?? 0) > 0) {
+      return true;
+    }
+    switch (item.status) {
+      case 'KNOWN_DEPOSIT_TX':
+      case 'PROCESSING':
+      case 'INCOMPLETE_DEPOSIT':
+        return true;
+      default:
+        return false;
+    }
   }
 
   status(item: SwapHistoryItem): string {

@@ -226,16 +226,42 @@ describe('SwapHistoryComponent recovery during outages', () => {
     );
   });
 
-  it('puts quoted settlement labels in Details for pending mobile rows', async () => {
-    const { element } = await setup(loaded, true);
+  it('puts Sent/Expected labels in Details for PROCESSING mobile rows', async () => {
+    const { element, fixture } = await setup(loaded, true);
     const details = element.querySelector(
       '.swap-history__list--dense .swap-history__details-body'
     );
-    expect(details?.textContent).toContain('Quoted');
-    expect(details?.textContent).toMatch(/Paid[\s\S]*Quoted/);
-    expect(details?.textContent).toMatch(/Received[\s\S]*Quoted/);
+    expect(fixture.componentInstance.paidLabel(loaded.items[0])).toBe('Sent');
+    expect(fixture.componentInstance.receivedLabel(loaded.items[0])).toBe(
+      'Expected'
+    );
+    expect(details?.textContent).toMatch(/Paid[\s\S]*Sent/);
+    expect(details?.textContent).toMatch(/Received[\s\S]*Expected/);
+    expect(details?.textContent).not.toContain('Quoted');
     expect(details?.textContent).not.toContain('Settled');
     expect(details?.textContent).not.toMatch(/Refunded\s/);
+  });
+
+  it('keeps Quoted labels while awaiting approval before any transfer', async () => {
+    const item = {
+      ...loaded.items[0],
+      preparationId: 'awaiting-approval-reference',
+      status: 'AWAITING_APPROVAL' as const,
+    };
+    const { fixture } = await setup({ ...loaded, items: [item] }, true);
+    expect(fixture.componentInstance.paidLabel(item)).toBe('Quoted');
+    expect(fixture.componentInstance.receivedLabel(item)).toBe('Quoted');
+  });
+
+  it('keeps Quoted labels while pending deposit before transfer evidence', async () => {
+    const item = {
+      ...loaded.items[0],
+      preparationId: 'pending-deposit-reference',
+      status: 'PENDING_DEPOSIT' as const,
+    };
+    const { fixture } = await setup({ ...loaded, items: [item] }, true);
+    expect(fixture.componentInstance.paidLabel(item)).toBe('Quoted');
+    expect(fixture.componentInstance.receivedLabel(item)).toBe('Quoted');
   });
 
   it('puts refunded amount in Details for refunded mobile rows', async () => {
