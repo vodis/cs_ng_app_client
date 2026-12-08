@@ -32,8 +32,7 @@
       [description]="bot.description"
       [metricLabel]="bot.metricLabel || ''"
       [meta]="bot.meta || null"
-      [ctaLabel]="bot.ctaLabel"
-      (ctaPressed)="onBotCta(bot)">
+      [ctaLabel]="bot.ctaLabel ?? ''">
       <svg
         csCatalogIcon
         class="bots-page__icon"

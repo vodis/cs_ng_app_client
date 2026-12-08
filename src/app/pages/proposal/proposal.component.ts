@@ -14,7 +14,8 @@ export type BotCatalogItem = {
   readonly description: string;
   readonly metricLabel?: string;
   readonly meta?: readonly CsCatalogCardMetaItem[];
-  readonly ctaLabel: string;
+  /** Omit until bot detail / control routes exist. */
+  readonly ctaLabel?: string;
 };
 
 @Component({
@@ -26,7 +27,7 @@ export type BotCatalogItem = {
 export class ProposalComponent {
   public readonly explainerTitle = 'Bots automate routine DeFi work';
   public readonly explainerBody =
-    'Browse CraftScript agents, check their status, and open the ones you want to run. No invented yields — only real bot state.';
+    'Browse CraftScript agents and check their status as they ship. No invented yields — only real bot state we can show today.';
 
   public readonly explainerColumns: readonly CsExplainerColumn[] = [
     {
@@ -34,14 +35,14 @@ export class ProposalComponent {
       body: 'Scan available bots and see whether each one is active or paused.',
     },
     {
-      heading: 'Control',
-      body: 'Open a bot to review settings, enable it, or pause it when you need to.',
+      heading: 'Watch',
+      body: 'Check back as new agents launch. Detail and control screens arrive with each product.',
     },
   ];
 
   /**
    * Catalog entries with only fields we can stand behind today.
-   * Metric / progress / social slots stay empty until real data exists.
+   * Metric / progress / social / CTA slots stay empty until real data or routes exist.
    */
   public readonly bots: readonly BotCatalogItem[] = [
     {
@@ -53,7 +54,6 @@ export class ProposalComponent {
       description:
         'Watches portfolio weights and prepares rebalance steps when bands drift.',
       metricLabel: 'Not run yet',
-      ctaLabel: 'Open',
     },
     {
       id: 'limit-watch',
@@ -64,7 +64,6 @@ export class ProposalComponent {
       description:
         'Tracks target prices for selected pairs and surfaces alerts when levels hit.',
       metricLabel: 'Not run yet',
-      ctaLabel: 'Open',
     },
     {
       id: 'session-health',
@@ -75,16 +74,10 @@ export class ProposalComponent {
       description:
         'Summarizes wallet session health so you can reconnect before a trade fails.',
       meta: [{ label: 'Scope', value: 'Account' }],
-      ctaLabel: 'Manage',
     },
   ];
 
   public onReadMore(): void {
     window.open('https://docs.craftscript.com/', '_blank', 'noopener');
-  }
-
-  public onBotCta(bot: BotCatalogItem): void {
-    // Placeholder until bot detail routes exist.
-    console.info(`[bots] CTA for ${bot.id}`);
   }
 }
