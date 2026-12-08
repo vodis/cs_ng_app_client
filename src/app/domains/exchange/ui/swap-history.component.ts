@@ -355,7 +355,8 @@ export class SwapHistoryComponent {
     if (item.receipt?.amountIn) {
       return 'Settled';
     }
-    return this.isInFlight(item) ? 'Sent' : 'Quoted';
+    // Sent only after deposit/tx evidence — not while awaiting approval or deposit.
+    return this.hasTransferEvidence(item) ? 'Sent' : 'Quoted';
   }
 
   receivedAmount(item: SwapHistoryItem): string {
@@ -373,16 +374,18 @@ export class SwapHistoryComponent {
     if (item.status === 'SUCCESS' && item.receipt?.amountOut) {
       return 'Settled';
     }
-    return this.isInFlight(item) ? 'Expected' : 'Quoted';
+    return this.hasTransferEvidence(item) ? 'Expected' : 'Quoted';
   }
 
-  private isInFlight(item: SwapHistoryItem): boolean {
+  /** True when a deposit or on-chain transfer has been observed. */
+  private hasTransferEvidence(item: SwapHistoryItem): boolean {
+    if ((item.receipt?.transactions?.length ?? 0) > 0) {
+      return true;
+    }
     switch (item.status) {
-      case 'AWAITING_APPROVAL':
-      case 'SUBMITTED':
-      case 'PENDING_DEPOSIT':
       case 'KNOWN_DEPOSIT_TX':
       case 'PROCESSING':
+      case 'INCOMPLETE_DEPOSIT':
         return true;
       default:
         return false;
