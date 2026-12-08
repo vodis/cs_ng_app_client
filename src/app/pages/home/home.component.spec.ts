@@ -2095,7 +2095,13 @@ describe('HomeComponent market overview', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(
       'balance is loading'
     );
-    expect(quotes.start).toHaveBeenCalled();
+    expect(quotes.start).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        authMethod: 'near',
+        depositType: 'INTENTS',
+        refundType: 'INTENTS',
+      })
+    );
     expect(quotes.lastCancel).toHaveBeenCalled();
     expect(openReview).not.toHaveBeenCalled();
     expect(

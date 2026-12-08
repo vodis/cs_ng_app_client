@@ -2381,6 +2381,9 @@ export class HomeComponent {
     this.reviewActionError = '';
     this.reviewBusy = true;
     const chainType = this.walletChainType;
+    const authMethod = chainType === 'ethereum' ? 'evm' : (chainType ?? 'near');
+    // 1Click quotes NEAR-chain origins only from NEAR Intents; the wallet review adds the deposit leg.
+    const fundingType = authMethod === 'near' ? 'INTENTS' : 'ORIGIN_CHAIN';
     this.reviewQuote = this.executableQuotes.start({
       traceId: preview.traceId ?? createTraceId(),
       swapType: this.swapType,
@@ -2396,9 +2399,9 @@ export class HomeComponent {
         ? { destinationMemo: this.destinationMemo }
         : {}),
       recipientType: 'DESTINATION_CHAIN',
-      depositType: 'ORIGIN_CHAIN',
-      refundType: 'ORIGIN_CHAIN',
-      authMethod: chainType === 'ethereum' ? 'evm' : (chainType ?? 'near'),
+      depositType: fundingType,
+      refundType: fundingType,
+      authMethod,
       slippageTolerance: this.slippageToleranceBps,
       deadline: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     });

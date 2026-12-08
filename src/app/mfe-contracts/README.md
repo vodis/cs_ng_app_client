@@ -197,8 +197,11 @@ fields and retain the signer-as-recipient behavior.
 The host exposes foreign-recipient routes only when
 `environment.crossNetworkRecipientIntentSignEnabled` is enabled. Keep it
 disabled until the deployed BFF accepts `recipient` / `recipientType` on both
-quote and prepare requests. Wallet-funded swaps send `depositType: ORIGIN_CHAIN`
-and `refundType: ORIGIN_CHAIN`, including NEP-141 assets. The MFE enables registered NEAR, EVM and TON funding adapters only when the host advertises `walletFundingVersion: '1.0.0'`; unsupported networks fail before confirmation. The prepared execution mode must match the requested funding
+quote and prepare requests. NEAR wallets send `depositType: INTENTS` and
+`refundType: INTENTS`, because 1Click only quotes NEAR-chain origins from NEAR
+Intents; the MFE tops up the Intents balance in a separate deposit step when it
+is short. Other wallet-funded swaps send `depositType: ORIGIN_CHAIN` and
+`refundType: ORIGIN_CHAIN`. The MFE enables registered NEAR, EVM and TON funding adapters only when the host advertises `walletFundingVersion: '1.0.0'`; unsupported networks fail before confirmation. The prepared execution mode must match the requested funding
 source. The wallet-funded flow must not request confidential Intents custody
 for a wallet balance.
 
