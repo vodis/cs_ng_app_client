@@ -372,7 +372,8 @@ queued or sent. Google Analytics is unaffected and runs in parallel.
 - Each batch event uses the API's `eventName`, `source`, `status`, `occurredAt`,
   `anonymousId` and `metadata` fields. A client-generated UUIDv4 `eventId` stays
   the same on retry. The anonymous browser ID is random and rotates every 24
-  hours and on sign-out.
+  hours and on sign-out. Tabs recheck the shared ID before flushing or retrying
+  and drop pending events when another tab resets it.
 - With the flag on, successful sign-in uses the bearer-authenticated
   `POST /api/v1/product-events/batch/sign-in` endpoint. Keep the client flag
   disabled until the telemetry migration is applied, the backend's

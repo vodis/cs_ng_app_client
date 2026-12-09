@@ -251,6 +251,102 @@ describe('TelemetryGateway', () => {
     expect(events[0].anonymousId).not.toBe(oldLogin.anonymousId);
   }));
 
+  it('drops the timed queue after another tab resets the shared ID', fakeAsync(() => {
+    const gateway = create();
+    gateway.pageView('/old');
+    const oldRecord = window.localStorage.getItem(TELEMETRY_ANON_ID_KEY);
+
+    window.localStorage.removeItem(TELEMETRY_ANON_ID_KEY);
+    tick(5_000);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    gateway.pageView('/new');
+    tick(5_000);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(
+      bodies(fetchSpy)[0].events.map(event => event.metadata.route)
+    ).toEqual(['/new']);
+    expect(window.localStorage.getItem(TELEMETRY_ANON_ID_KEY)).not.toBe(
+      oldRecord
+    );
+  }));
+
+  it('drops an authenticated retry after a cross-tab reset even when writing storage fails', fakeAsync(() => {
+    window.localStorage.setItem(
+      TELEMETRY_ANON_ID_KEY,
+      JSON.stringify({
+        id: crypto.randomUUID(),
+        createdAt: Date.now() - 24 * 60 * 60 * 1_000,
+      })
+    );
+    spyOn(Storage.prototype, 'setItem').and.throwError('storage full');
+    fetchSpy.and.rejectWith(new TypeError('network down'));
+    const gateway = create();
+    gateway.trackAuthenticatedLogin('auth.login', 'provider-token');
+    tick(0);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    window.localStorage.removeItem(TELEMETRY_ANON_ID_KEY);
+    tick(2_000);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  }));
+
+  it('drops a fallback retry when another tab creates a previously absent shared ID', fakeAsync(() => {
+    const setItem = spyOn(Storage.prototype, 'setItem').and.throwError(
+      'storage full'
+    );
+    fetchSpy.and.rejectWith(new TypeError('network down'));
+    const gateway = create();
+    gateway.trackAuthenticatedLogin('auth.login', 'provider-token');
+    tick(0);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    setItem.and.callThrough();
+    window.localStorage.setItem(
+      TELEMETRY_ANON_ID_KEY,
+      JSON.stringify({ id: crypto.randomUUID(), createdAt: Date.now() })
+    );
+    tick(2_000);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  }));
+
+  it('drops the old queue before adopting a replacement shared ID', fakeAsync(() => {
+    const gateway = create();
+    gateway.pageView('/old');
+    const replacement = crypto.randomUUID();
+    window.localStorage.setItem(
+      TELEMETRY_ANON_ID_KEY,
+      JSON.stringify({ id: replacement, createdAt: Date.now() })
+    );
+
+    gateway.pageView('/new');
+    tick(5_000);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const events = bodies(fetchSpy)[0].events;
+    expect(events.map(event => event.metadata.route)).toEqual(['/new']);
+    expect(events[0].anonymousId).toBe(replacement);
+  }));
+
+  it('does not send an unload beacon after another tab resets the shared ID', fakeAsync(() => {
+    const gateway = create();
+    gateway.init();
+    gateway.pageView('/old');
+    window.localStorage.removeItem(TELEMETRY_ANON_ID_KEY);
+
+    window.dispatchEvent(new Event('pagehide'));
+    tick(5_000);
+
+    expect(beaconSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    gateway.pageView('/new');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(beaconSpy).toHaveBeenCalledTimes(1);
+  }));
+
   it('keeps the anonymous id when it is recent', fakeAsync(() => {
     const recent = {
       id: '22222222-2222-4222-8222-222222222222',

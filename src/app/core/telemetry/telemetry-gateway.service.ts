@@ -68,6 +68,7 @@ export class TelemetryGateway implements OnDestroy {
   private subscription?: Subscription;
   private started = false;
   private fallbackAnonymousId?: { id: string; createdAt: number };
+  private storedAnonymousRecord?: string | null;
   private identityRevision = 0;
 
   constructor(
@@ -123,10 +124,7 @@ export class TelemetryGateway implements OnDestroy {
   }
 
   resetAnonymousSession(): void {
-    this.identityRevision++;
-    this.queue = [];
-    this.clearTimer();
-    this.fallbackAnonymousId = undefined;
+    this.discardAnonymousSession();
     try {
       window.localStorage.removeItem(TELEMETRY_ANON_ID_KEY);
     } catch {
@@ -145,8 +143,9 @@ export class TelemetryGateway implements OnDestroy {
         this.clearTimer();
         return;
       }
+      const event = this.createEvent(name, status, properties);
       if (this.queue.length >= MAX_QUEUE_SIZE) this.queue.shift();
-      this.queue.push(this.createEvent(name, status, properties));
+      this.queue.push(event);
       if (this.queue.length >= TELEMETRY_FLUSH_THRESHOLD) {
         this.flush();
       } else if (!this.timer) {
@@ -171,6 +170,9 @@ export class TelemetryGateway implements OnDestroy {
       if (!this.canSend()) {
         this.queue = [];
         return;
+      }
+      if (this.storedAnonymousRecord !== undefined) {
+        this.readStoredAnonymousRecord();
       }
       while (this.queue.length > 0) {
         const events = this.queue.splice(0, TELEMETRY_MAX_BATCH_SIZE);
@@ -252,6 +254,9 @@ export class TelemetryGateway implements OnDestroy {
     if (!allowRetry) return;
     await new Promise(resolve => setTimeout(resolve, TELEMETRY_RETRY_DELAY_MS));
     try {
+      if (this.storedAnonymousRecord !== undefined) {
+        this.readStoredAnonymousRecord();
+      }
       if (revision === this.identityRevision && this.canSend()) {
         await this.send(body, false, options);
       }
@@ -303,7 +308,7 @@ export class TelemetryGateway implements OnDestroy {
   private anonymousId(): string {
     const now = Date.now();
     try {
-      const raw = window.localStorage.getItem(TELEMETRY_ANON_ID_KEY);
+      const raw = this.readStoredAnonymousRecord();
       if (raw) {
         const stored = JSON.parse(raw) as { id?: string; createdAt?: number };
         if (
@@ -317,7 +322,9 @@ export class TelemetryGateway implements OnDestroy {
         }
       }
       const fresh = { id: this.uuid(), createdAt: now };
-      window.localStorage.setItem(TELEMETRY_ANON_ID_KEY, JSON.stringify(fresh));
+      const record = JSON.stringify(fresh);
+      window.localStorage.setItem(TELEMETRY_ANON_ID_KEY, record);
+      this.storedAnonymousRecord = record;
       return fresh.id;
     } catch {
       const current = this.fallbackAnonymousId;
@@ -327,6 +334,30 @@ export class TelemetryGateway implements OnDestroy {
       return (this.fallbackAnonymousId = { id: this.uuid(), createdAt: now })
         .id;
     }
+  }
+
+  private readStoredAnonymousRecord(): string | null {
+    let current: string | null | undefined;
+    try {
+      current = window.localStorage.getItem(TELEMETRY_ANON_ID_KEY);
+      return current;
+    } finally {
+      if (
+        this.storedAnonymousRecord !== undefined &&
+        current !== this.storedAnonymousRecord
+      ) {
+        this.discardAnonymousSession();
+      }
+      this.storedAnonymousRecord = current;
+    }
+  }
+
+  private discardAnonymousSession(): void {
+    this.identityRevision++;
+    this.queue = [];
+    this.clearTimer();
+    this.fallbackAnonymousId = undefined;
+    this.storedAnonymousRecord = undefined;
   }
 
   private uuid(): string {
