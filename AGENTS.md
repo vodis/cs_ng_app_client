@@ -31,6 +31,12 @@ guide is added, renamed, or removed.
 - Do not open PRs from `develop` directly to `master`/`main`; keep PRs small and
   free of unrelated history.
 
+## Pull request descriptions
+
+Complete the applicable sections of the
+[pull request template](.github/pull_request_template.md). Follow the
+[central documentation policy](https://github.com/vodis/cs_orchestrator/blob/main/docs/development/AGENTS_GUIDE.md#15-document-maintenance-rule).
+
 ## Mission
 
 - Keep this repo stable as the host shell app.
