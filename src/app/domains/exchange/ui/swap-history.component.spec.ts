@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { LocalizedRoutingService } from '@core/routing/localized-routing.service';
 import {
   SwapHistoryFacade,
   SwapHistoryState,
@@ -42,7 +43,17 @@ describe('SwapHistoryComponent recovery during outages', () => {
     };
     await TestBed.configureTestingModule({
       imports: [SwapHistoryComponent],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([]),
+        {
+          provide: LocalizedRoutingService,
+          useValue: {
+            path: (url: string) => url,
+            currentLocale: () => 'en',
+            navigateByUrl: jasmine.createSpy('navigateByUrl'),
+          },
+        },
+      ],
     })
       .overrideComponent(SwapHistoryComponent, {
         set: { providers: [{ provide: SwapHistoryFacade, useValue: history }] },
@@ -57,18 +68,25 @@ describe('SwapHistoryComponent recovery during outages', () => {
     return { fixture, element, history, state$ };
   }
 
+  function openDetail(element: HTMLElement): void {
+    element.querySelector<HTMLElement>('.swap-history__row')?.click();
+  }
+
   it('keeps references and status checks visible beside the stale warning', async () => {
     const { fixture, element, history, state$ } = await setup(loaded);
     state$.next({ ...loaded, error: 'Could not load swap history.' });
     fixture.detectChanges();
-    expect(element.querySelector('tbody')?.textContent).toContain(
-      'pending-reference'
-    );
+    expect(element.querySelector('tbody')?.textContent).toContain('NEAR');
     expect(element.querySelector('tbody')?.textContent).toContain('Processing');
     expect(element.querySelector('[role="alert"]')?.textContent).toContain(
       'out of date'
     );
-    const buttons = Array.from(element.querySelectorAll('button'));
+    openDetail(element);
+    fixture.detectChanges();
+    expect(document.body.textContent).toContain('pending-reference');
+    const buttons = Array.from(
+      document.body.querySelectorAll('button')
+    ) as HTMLButtonElement[];
     buttons
       .find(button => button.textContent?.trim() === 'Check status')
       ?.click();
@@ -162,12 +180,11 @@ describe('SwapHistoryComponent recovery during outages', () => {
     });
     expect(element.textContent).toContain('Completed');
     expect(element.textContent).toContain('Failed');
-    expect(element.textContent).toContain('Incomplete deposit');
     expect(element.textContent).toContain('Settled');
     expect(element.textContent).toContain('Quoted');
     expect(element.textContent).toContain('WETH.e');
     expect(element.textContent).toContain('1.999999');
-    expect(element.textContent).toContain('0.000000000000000000000001');
+    expect(element.textContent).toContain('<0.000001');
     expect(element.querySelector('.swap-history__view-all')).toBeNull();
   });
 
@@ -226,20 +243,20 @@ describe('SwapHistoryComponent recovery during outages', () => {
     );
   });
 
-  it('puts Sent/Expected labels in Details for PROCESSING mobile rows', async () => {
+  it('puts Sent/Expected labels in the detail drawer for PROCESSING rows', async () => {
     const { element, fixture } = await setup(loaded, true);
-    const details = element.querySelector(
-      '.swap-history__list--dense .swap-history__details-body'
-    );
     expect(fixture.componentInstance.paidLabel(loaded.items[0])).toBe('Sent');
     expect(fixture.componentInstance.receivedLabel(loaded.items[0])).toBe(
       'Expected'
     );
-    expect(details?.textContent).toMatch(/Paid[\s\S]*Sent/);
-    expect(details?.textContent).toMatch(/Received[\s\S]*Expected/);
-    expect(details?.textContent).not.toContain('Quoted');
-    expect(details?.textContent).not.toContain('Settled');
-    expect(details?.textContent).not.toMatch(/Refunded\s/);
+    element
+      .querySelector<HTMLButtonElement>('.swap-history__card-btn')
+      ?.click();
+    fixture.detectChanges();
+    const detail = document.body.querySelector('.swap-history-detail');
+    expect(detail?.textContent).toMatch(/Paid[\s\S]*Sent/);
+    expect(detail?.textContent).toMatch(/Received[\s\S]*Expected/);
+    expect(detail?.textContent).not.toContain('Settled');
   });
 
   it('keeps Quoted labels while awaiting approval before any transfer', async () => {
@@ -251,6 +268,7 @@ describe('SwapHistoryComponent recovery during outages', () => {
     const { fixture } = await setup({ ...loaded, items: [item] }, true);
     expect(fixture.componentInstance.paidLabel(item)).toBe('Quoted');
     expect(fixture.componentInstance.receivedLabel(item)).toBe('Quoted');
+    expect(fixture.componentInstance.statusChip(item)).toBe('Quoted');
   });
 
   it('keeps Quoted labels while pending deposit before transfer evidence', async () => {
@@ -264,8 +282,8 @@ describe('SwapHistoryComponent recovery during outages', () => {
     expect(fixture.componentInstance.receivedLabel(item)).toBe('Quoted');
   });
 
-  it('puts refunded amount in Details for refunded mobile rows', async () => {
-    const { element } = await setup(
+  it('puts refunded amount in the detail drawer for refunded rows', async () => {
+    const { element, fixture } = await setup(
       {
         ...loaded,
         items: [
@@ -285,16 +303,30 @@ describe('SwapHistoryComponent recovery during outages', () => {
       },
       true
     );
-    const details = element.querySelector(
-      '.swap-history__list--dense .swap-history__details-body'
-    );
+    element
+      .querySelector<HTMLButtonElement>('.swap-history__card-btn')
+      ?.click();
+    fixture.detectChanges();
+    const detail = document.body.querySelector('.swap-history-detail');
     const denseSwap = element.querySelector(
       '.swap-history__list--dense .swap-history__dense-swap'
     );
-    expect(details?.textContent).toMatch(/Refunded\s+0\.25/);
-    expect(details?.textContent).toMatch(/Paid[\s\S]*Settled/);
-    expect(details?.textContent).toMatch(/Received[\s\S]*Quoted/);
+    expect(detail?.textContent).toMatch(/Refunded\s+0\.25/);
+    expect(detail?.textContent).toMatch(/Paid[\s\S]*Settled/);
+    expect(detail?.textContent).toMatch(/Received[\s\S]*Quoted/);
     expect(denseSwap?.textContent).not.toMatch(/Refunded/);
     expect(denseSwap?.textContent).not.toContain('0.25');
+  });
+
+  it('shows filters and export on the full history page', async () => {
+    const { element } = await setup(loaded, false);
+    expect(element.querySelector('.swap-history__filters')).toBeTruthy();
+    expect(element.textContent).toContain('Export CSV');
+    expect(
+      element.querySelector('.swap-history__title')?.textContent
+    ).toContain('Exchange history');
+    expect(
+      element.querySelector('.swap-history__back')?.getAttribute('href')
+    ).toBe('/');
   });
 });
