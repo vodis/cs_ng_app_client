@@ -16,11 +16,10 @@ import {
   OnDestroy,
   NgZone,
 } from '@angular/core';
-import { Router } from '@angular/router';
 import { loadRemoteModule } from '@angular-architects/module-federation';
 import { firstValueFrom } from 'rxjs';
 import { WalletsService } from '@shared/mfe/wallets/wallets.service';
-import { preferredLocalePath } from '@core/routing/localized-routing.service';
+import { LocalizedRoutingService } from '@core/routing/localized-routing.service';
 import {
   WalletConnectionSnapshot,
   WalletSelection,
@@ -71,7 +70,7 @@ export class WalletsComponent implements AfterViewInit, OnDestroy {
     private intentRelay: IntentRelayService,
     private logger: AppLoggerService,
     private ngZone: NgZone,
-    private router: Router
+    private localizedRouting: LocalizedRoutingService
   ) {}
 
   ngAfterViewInit() {
@@ -198,9 +197,8 @@ export class WalletsComponent implements AfterViewInit, OnDestroy {
             onSwapResultViewActivityRequested: () => {
               this.ngZone.run(() => {
                 this.walletsService.requestClose();
-                void this.router.navigateByUrl(
-                  preferredLocalePath('/transactions')
-                );
+                // Keep the active route locale (e.g. /pt), not saved preferred language.
+                void this.localizedRouting.navigateByUrl('/transactions');
               });
             },
           },
