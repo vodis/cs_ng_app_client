@@ -11,7 +11,9 @@ describe('redirectPortfolioToSettings', () => {
         {
           provide: LocalizedRoutingService,
           useValue: {
-            path: (path: string) => `/en${path === '/' ? '' : path}`,
+            currentLocale: () => 'en',
+            path: (path: string, locale = 'en') =>
+              `/${locale}${path === '/' ? '' : path}`,
           },
         },
       ],
@@ -32,6 +34,23 @@ describe('redirectPortfolioToSettings', () => {
     const command = result as RedirectCommand;
     expect(command.redirectTo.toString()).toBe(
       '/en/settings?connect=device#portfolio-ai'
+    );
+  });
+
+  it('uses the incoming URL locale instead of the previous router locale', () => {
+    const result = TestBed.runInInjectionContext(() =>
+      redirectPortfolioToSettings(
+        {} as never,
+        {
+          url: '/pt/portfolio#portfolio-security',
+        } as never
+      )
+    );
+
+    expect(result).toBeInstanceOf(RedirectCommand);
+    const command = result as RedirectCommand;
+    expect(command.redirectTo.toString()).toBe(
+      '/pt/settings#portfolio-security'
     );
   });
 

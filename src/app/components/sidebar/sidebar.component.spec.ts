@@ -93,11 +93,18 @@ describe('SidebarComponent', () => {
   });
 
   it('wires Settings to /settings instead of a disabled stub', () => {
-    const settings = fixture.nativeElement.querySelector(
-      '.sidebar__actions a[aria-label="Settings"]'
-    ) as HTMLAnchorElement | null;
-    expect(settings?.getAttribute('href')).toBe('/en/settings');
+    const settings = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        '.sidebar__actions a'
+      ) as NodeListOf<HTMLAnchorElement>
+    ).find(anchor => anchor.getAttribute('href') === '/en/settings');
+    expect(settings).toBeTruthy();
     expect(settings?.hasAttribute('disabled')).toBeFalse();
+    expect(settings?.getAttribute('aria-label')).toBe('Settings');
+    expect(settings?.getAttribute('title')).toBe('Settings');
+    expect(
+      settings?.querySelector('.sidebar__tooltip')?.textContent?.trim()
+    ).toBe('Settings');
   });
 
   it('renders real nav links in the initial DOM before the reveal', () => {

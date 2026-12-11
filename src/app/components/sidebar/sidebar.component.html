@@ -106,14 +106,18 @@
         class="sidebar__action"
         [class.sidebar__action--active]="isSettingsRoute()"
         [routerLink]="path('/settings')"
-        aria-label="Settings"
-        title="Settings"
+        [attr.aria-label]="
+          'Texts.sidebar-settings' | csTranslate: 'Settings'
+        "
+        [attr.title]="'Texts.sidebar-settings' | csTranslate: 'Settings'"
         [attr.aria-current]="isSettingsRoute() ? 'page' : null"
         [style.transition-delay]="stagger(menuItems.length + 4)">
         <mat-icon aria-hidden="true" fontSet="material-icons-outlined"
           >settings</mat-icon
         >
-        <span class="sidebar__tooltip" aria-hidden="true">Settings</span>
+        <span class="sidebar__tooltip" aria-hidden="true">{{
+          'Texts.sidebar-settings' | csTranslate: 'Settings'
+        }}</span>
       </a>
     </div>
   </div>

@@ -5,6 +5,7 @@ import {
   localeRouteGuard,
   preferredLocalePath,
   preferredLocaleRedirect,
+  preferredLocaleRedirectTo,
 } from '@core/routing/localized-routing.service';
 
 const localizedRoutes: Routes = [
@@ -77,12 +78,12 @@ const routes: Routes = [
   {
     path: 'settings',
     pathMatch: 'full',
-    redirectTo: () => preferredLocalePath('/settings'),
+    redirectTo: preferredLocaleRedirectTo('/settings'),
   },
   {
     path: 'portfolio',
     pathMatch: 'full',
-    redirectTo: () => preferredLocalePath('/settings'),
+    redirectTo: preferredLocaleRedirectTo('/settings'),
   },
   {
     path: 'proposals',
