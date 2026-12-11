@@ -53,4 +53,20 @@ describe('simulationRecipientForBlockchain', () => {
     expect(simulationRecipientForBlockchain('')).toBeUndefined();
     expect(simulationRecipientForBlockchain(undefined)).toBeUndefined();
   });
+
+  it('uses checksum-valid TON and Quantus placeholders for BFF validators', () => {
+    expect(simulationRecipientForBlockchain('ton')).toBe(
+      'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c'
+    );
+    expect(simulationRecipientForBlockchain('qtc')).toBe(
+      'qzmTAz3UUw1WGUuVh8nbFmPwcftomduwy6twq6NDR6y9qqtEs'
+    );
+    expect(
+      recipientAddressError('ton', simulationRecipientForBlockchain('ton') ?? '')
+    ).toBe('');
+    expect(
+      recipientAddressError('qtc', simulationRecipientForBlockchain('qtc') ?? '')
+    ).toBe('');
+    expect(recipientAddressError('qtc', `q${'1'.repeat(48)}`)).not.toBe('');
+  });
 });

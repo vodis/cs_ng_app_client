@@ -40,7 +40,8 @@ const SIMULATION_RECIPIENTS: Readonly<Record<string, string>> = {
   zec: 't1Vw2bKzQqXqXqXqXqXqXqXqXqX11111111',
   xrp: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
   tron: 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',
-  ton: 'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  // Checksum-valid TON null address (BFF/1Click reject all-A placeholders).
+  ton: 'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c',
   stellar: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
   cardano: 'addr1qqqqqqqqqqqqqqqqqqqq',
   aleo: 'aleo1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq',
@@ -48,7 +49,8 @@ const SIMULATION_RECIPIENTS: Readonly<Record<string, string>> = {
   sui: `0x${'22'.repeat(32)}`,
   movement: `0x${'33'.repeat(32)}`,
   starknet: `0x${'44'.repeat(32)}`,
-  qtc: `q${'1'.repeat(48)}`,
+  // Checksum-valid Quantus SS58 (prefix 189 / `qz…`); BFF rejects `q`+ones.
+  qtc: 'qzmTAz3UUw1WGUuVh8nbFmPwcftomduwy6twq6NDR6y9qqtEs',
 };
 
 /**

@@ -2709,8 +2709,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     const walletsService = TestBed.inject(
       WalletsService
     ) as unknown as WalletsServiceStub;
@@ -2762,8 +2762,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     const walletsService = TestBed.inject(
       WalletsService
     ) as unknown as WalletsServiceStub;
@@ -2798,12 +2798,111 @@ describe('HomeComponent market overview', () => {
     );
   });
 
+  it('keeps Enter a recipient enabled while a dry preview quote is loading', () => {
+    expectComparisonRequest({
+      base: 'USDC',
+      quote: 'NEAR',
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
+    const walletsService = TestBed.inject(
+      WalletsService
+    ) as unknown as WalletsServiceStub;
+    component.crossNetworkRecipientIntentSignEnabled = true;
+    walletsService.account.next({
+      account: '0x0000000000000000000000000000000000000001',
+      chainId: 1,
+    });
+    component.fromToken = {
+      ...component.fromToken,
+      blockchain: 'eth',
+      sourceNetwork: 'eip155:1',
+    };
+    component.toToken = {
+      assetId: 'nep141:sol-usdc.omft.near',
+      symbol: 'USDC',
+      name: 'USD Coin',
+      color: '#2f8cff',
+      decimals: 6,
+      blockchain: 'sol',
+      sourceNetwork: 'solana:mainnet',
+    };
+    component.amount = '1';
+    component.recipientAddress = '';
+    component['swapFlowState'] = 'requestingQuote';
+
+    expect(component.isQuoteLoading()).toBeTrue();
+    expect(component.needsCrossNetworkRecipientStep()).toBeTrue();
+    expect(component.primaryActionLabel()).toBe('Enter a recipient address');
+    expect(component.isPrimaryActionDisabled()).toBeFalse();
+    expect(component.canReviewSwap()).toBeFalse();
+  });
+
+  it('uses BFF-valid TON and Quantus placeholders for dry quotes', () => {
+    expectComparisonRequest({
+      base: 'USDC',
+      quote: 'NEAR',
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
+    const walletsService = TestBed.inject(
+      WalletsService
+    ) as unknown as WalletsServiceStub;
+    const swapFlowFacade = TestBed.inject(
+      SwapFlowFacade
+    ) as unknown as SwapFlowFacadeStub;
+    component.crossNetworkRecipientIntentSignEnabled = true;
+    walletsService.account.next({
+      account: '0x0000000000000000000000000000000000000001',
+      chainId: 1,
+    });
+    component.fromToken = {
+      ...component.fromToken,
+      blockchain: 'eth',
+      sourceNetwork: 'eip155:1',
+    };
+    component.amount = '1';
+    component.recipientAddress = '';
+
+    for (const [blockchain, recipient, assetId] of [
+      [
+        'ton',
+        'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c',
+        'nep141:ton.omft.near',
+      ],
+      [
+        'qtc',
+        'qzmTAz3UUw1WGUuVh8nbFmPwcftomduwy6twq6NDR6y9qqtEs',
+        'nep141:qtc.omft.near',
+      ],
+    ] as const) {
+      component.toToken = {
+        assetId,
+        symbol: blockchain.toUpperCase(),
+        name: blockchain,
+        color: '#2f8cff',
+        decimals: 9,
+        blockchain,
+        sourceNetwork: `${blockchain}:mainnet`,
+      };
+      swapFlowFacade.watchQuotePreview.calls.reset();
+      component['refreshSwapQuotePreview']();
+      expect(swapFlowFacade.watchQuotePreview)
+        .withContext(blockchain)
+        .toHaveBeenCalledWith(
+          jasmine.objectContaining({
+            recipient,
+          })
+        );
+      expect(component.recipientAddress).toBe('');
+      expect(component.canReviewSwap()).toBeFalse();
+    }
+  });
+
   it('falls back to asking for a recipient when the destination format is unknown', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     const walletsService = TestBed.inject(
       WalletsService
     ) as unknown as WalletsServiceStub;

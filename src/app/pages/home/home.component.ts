@@ -656,9 +656,10 @@ export class HomeComponent {
       return false;
     }
     // Missing cross-network recipient is an actionable CTA, not a disabled error.
+    // Stay clickable while a dry preview loads so the user can open the picker.
     if (this.needsCrossNetworkRecipientStep()) {
       const amount = this.requestedAmount();
-      return !amount || /^0+$/.test(amount) || this.isQuoteLoading();
+      return !amount || /^0+$/.test(amount);
     }
     return !this.canReviewSwap() && !this.canRetryQuote();
   }
@@ -1034,19 +1035,21 @@ export class HomeComponent {
         : 'Connect wallet';
     }
     if (this.reviewBusy) return 'Checking balance…';
+
+    // Keep recipient entry available while a dry preview quote is in flight.
+    if (this.needsCrossNetworkRecipientStep()) {
+      const amount = this.requestedAmount();
+      if (amount && !/^0+$/.test(amount)) {
+        return 'Enter a recipient address';
+      }
+    }
+
     if (this.isQuoteLoading()) return 'Updating quote…';
     if (this.reviewActionError) return this.reviewActionError;
 
     const action = this.quotePreview?.action;
     if (action && !action.supported && action.label) {
       return action.label;
-    }
-
-    if (this.needsCrossNetworkRecipientStep()) {
-      const amount = this.requestedAmount();
-      if (amount && !/^0+$/.test(amount)) {
-        return 'Enter a recipient address';
-      }
     }
 
     const blocking = this.primaryActionBlockingMessage();
