@@ -23,7 +23,7 @@ No further host migration is required for those two flows.
 | Token select | Exchange (home) | `app-token-select-panel` |
 | Cross-network recipient | Exchange | `app-recipient-address-panel` |
 | Swap settings | Exchange | `@vodis/cs-ui` `cs-swap-settings` (#255) |
-| Swap review / connect / wallet board | Shell `app-wallet-bar` | MFE mount + connected board |
+| Swap review / connect / wallet board | Shell `app-wallet-bar` | MFE mount + `app-connected-wallet-board` (compact header, holdings, sticky cross-token swap suggestion markup; Activity / Send & receive Soon cards removed) |
 | Add Funds | Profile | `app-add-funds-panel` |
 | Investment preferences | Portfolio | Already `app-side-modal` in `portfolio.component.html` (`profileOpen`) |
 | Connect AI agent | Portfolio | Already `app-side-modal` in `portfolio.component.html` (`agentOpen`) |

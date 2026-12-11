@@ -1,37 +1,51 @@
 <section class="connected-wallet-board" aria-live="polite">
-  <div class="connected-wallet-board__card">
-    <div class="connected-wallet-board__title">Active wallet</div>
-    <div class="connected-wallet-board__value" [title]="account">
-      {{ shortAddress(account) }}
-    </div>
-    <div class="connected-wallet-board__meta">{{ networkMeta }}</div>
-    @if (!state?.connected) {
-      <button
-        type="button"
-        class="connected-wallet-board__chip"
-        (click)="connectForSigning()">
-        Connect to sign
-      </button>
-    }
+  <div class="connected-wallet-board__topbar">
+    <span class="connected-wallet-board__total-label">Total value</span>
+    <span class="connected-wallet-board__total-value">{{
+      totalWalletValueLabel
+    }}</span>
   </div>
 
-  <div class="connected-wallet-board__card">
-    <div class="connected-wallet-board__title">Network</div>
-    <div class="connected-wallet-board__value">
-      {{ activeNetworkName() }}
-    </div>
-    <div class="connected-wallet-board__meta">
-      {{ activeNetworkLabel() }}
-    </div>
-
-    @if (isEvm) {
-      <div class="connected-wallet-board__compatible">
-        <div class="connected-wallet-board__compatible-title">
-          Compatible networks
-        </div>
-        <div
-          class="connected-wallet-board__badges"
-          aria-label="EVM networks associated with this wallet">
+  <div class="connected-wallet-board__scroll">
+    <header class="connected-wallet-board__header">
+      <div class="connected-wallet-board__header-line">
+        <h2 class="connected-wallet-board__wallet-name" [title]="account">
+          {{ shortAddress(account) }}
+        </h2>
+        <button
+          type="button"
+          class="connected-wallet-board__icon-btn"
+          aria-label="Copy wallet address"
+          (click)="copyWalletAddress()">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true">
+            <rect
+              x="9"
+              y="9"
+              width="11"
+              height="11"
+              rx="2"
+              stroke="currentColor"
+              stroke-width="1.75" />
+            <path
+              d="M5 15V5a2 2 0 0 1 2-2h10"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round" />
+          </svg>
+        </button>
+        <span class="connected-wallet-board__chip-pill">{{
+          networkChipLabel
+        }}</span>
+        <span
+          class="connected-wallet-board__chip-pill connected-wallet-board__chip-pill--muted"
+          >{{ walletTypeLabel }}</span
+        >
+        @if (isEvm) {
           @for (chain of networks; track chain.chainId) {
             <span
               class="connected-wallet-board__badge"
@@ -41,18 +55,34 @@
               {{ chain.shortName }}
             </span>
           }
-        </div>
-      </div>
-    }
-  </div>
-
-  <div class="connected-wallet-board__card">
-    <div class="connected-wallet-board__header">
-      <div>
-        <div class="connected-wallet-board__title">Balances</div>
-        @if (balancesCopy; as copy) {
-          <div class="connected-wallet-board__value">{{ copy }}</div>
         }
+        <div class="connected-wallet-board__header-spacer" aria-hidden="true"></div>
+        @if (!state?.connected) {
+          <button
+            type="button"
+            class="connected-wallet-board__action-btn"
+            (click)="connectForSigning()">
+            Connect to sign
+          </button>
+        }
+        <button
+          type="button"
+          class="connected-wallet-board__action-btn"
+          (click)="switchWallet()">
+          Switch wallet
+        </button>
+      </div>
+
+      @if (copyFeedback) {
+        <p class="connected-wallet-board__copy-feedback" role="status">
+          {{ copyFeedback }}
+        </p>
+      }
+    </header>
+
+    <section class="connected-wallet-board__holdings" aria-label="Holdings">
+      <div class="connected-wallet-board__holdings-head">
+        <h3 class="connected-wallet-board__section-title">Holdings</h3>
         @if (balances?.status === 'error' || balances?.status === 'partial') {
           <button
             type="button"
@@ -63,73 +93,212 @@
           </button>
         }
       </div>
-    </div>
-    @if (rows.length > 0) {
-      <div class="connected-wallet-board__token-list">
-        <div class="connected-wallet-board__token-header" aria-hidden="true">
-          <span>Name</span>
-          <span>Amount</span>
-          <span>Price</span>
-          <span>Market Cap</span>
-          <span>Volume(24h)</span>
-          <span>7d</span>
+
+      @if (balancesCopy; as copy) {
+        <p class="connected-wallet-board__holdings-status">{{ copy }}</p>
+      }
+
+      @if (rows.length > 0) {
+        <div
+          class="connected-wallet-board__holding-list"
+          [class.connected-wallet-board__holding-list--with-spark]="
+            showSparklineColumn
+          ">
+          @for (token of rows; track token.id) {
+            <article class="connected-wallet-board__holding-row">
+              <div class="connected-wallet-board__holding-token">
+                @if (token.iconUrl) {
+                  <img
+                    class="connected-wallet-board__holding-icon"
+                    [src]="token.iconUrl"
+                    [alt]=""
+                    width="28"
+                    height="28" />
+                } @else {
+                  <span
+                    class="connected-wallet-board__holding-icon connected-wallet-board__holding-icon--fallback"
+                    aria-hidden="true"
+                    >{{ token.avatarFallback }}</span
+                  >
+                }
+                <div class="connected-wallet-board__holding-identity">
+                  <span class="connected-wallet-board__holding-symbol">{{
+                    token.symbol
+                  }}</span>
+                  @if (showPriceColumn && priceLabel(token.market); as price) {
+                    <span class="connected-wallet-board__holding-price">{{
+                      price
+                    }}</span>
+                  }
+                </div>
+              </div>
+
+              <div class="connected-wallet-board__holding-metrics">
+                <button
+                  type="button"
+                  class="connected-wallet-board__holding-amount"
+                  [title]="token.amountFull"
+                  [attr.aria-label]="
+                    'Copy full amount ' + token.amountFull + ' ' + token.symbol
+                  "
+                  (click)="copyAmount(token)">
+                  {{ token.amountDisplay }}
+                </button>
+                @if (showUsdColumn) {
+                  <span class="connected-wallet-board__holding-usd">{{
+                    token.usdLabel
+                  }}</span>
+                }
+                @if (showChangeColumn && changeLabel(token.market); as change) {
+                  <span
+                    class="connected-wallet-board__token-change"
+                    [class.connected-wallet-board__token-change--up]="
+                      isTokenUp(token.market)
+                    "
+                    [class.connected-wallet-board__token-change--down]="
+                      isTokenDown(token.market)
+                    ">
+                    {{ change }}
+                  </span>
+                }
+              </div>
+
+              @if (showSparklineColumn) {
+                <div class="connected-wallet-board__holding-spark">
+                  @if (hasSparkline(token.market)) {
+                    <app-sparkline
+                      class="connected-wallet-board__token-sparkline"
+                      [values]="token.market.sparkline7d"
+                      [positive]="isTokenUp(token.market)"
+                      [width]="72"
+                      [height]="28"
+                      [label]="sparklineLabel(token)" />
+                  }
+                </div>
+              }
+            </article>
+          }
         </div>
-        @for (token of rows; track token.id) {
-          <div class="connected-wallet-board__token-row">
-            <span class="connected-wallet-board__token-symbol">{{
-              token.symbol
-            }}</span>
-            <span class="connected-wallet-board__token-metric">{{
-              token.amount
-            }}</span>
-            <span
-              class="connected-wallet-board__token-metric connected-wallet-board__token-metric--price">
-              {{ priceLabel(token.market) }}
-              <span
-                class="connected-wallet-board__token-change"
-                [class.connected-wallet-board__token-change--up]="
-                  isTokenUp(token.market)
-                "
-                [class.connected-wallet-board__token-change--down]="
-                  isTokenDown(token.market)
-                ">
-                {{ changeLabel(token.market) }}
-              </span>
-            </span>
-            <span class="connected-wallet-board__token-metric">{{
-              compactLabel(token.market.marketCapUsd)
-            }}</span>
-            <span class="connected-wallet-board__token-metric">{{
-              compactLabel(token.market.volume24hUsd)
-            }}</span>
-            <app-sparkline
-              class="connected-wallet-board__token-sparkline"
-              [values]="token.market.sparkline7d"
-              [positive]="isTokenUp(token.market)"
-              [label]="sparklineLabel(token)" />
-          </div>
-        }
+      }
+    </section>
+  </div>
+
+  <footer
+    class="connected-wallet-board__sticky"
+    [class.connected-wallet-board__sticky--open]="suggestionsOpen">
+    <div
+      class="connected-wallet-board__sheet"
+      [class.connected-wallet-board__sheet--open]="suggestionsOpen"
+      id="wallet-swap-suggestions"
+      role="region"
+      aria-label="Cross-token swap suggestions"
+      [attr.aria-hidden]="!suggestionsOpen">
+      <div class="connected-wallet-board__sheet-panel">
+        <div
+          class="connected-wallet-board__sheet-handle"
+          aria-hidden="true"></div>
+        <p class="connected-wallet-board__suggestions-disclaimer">
+          Agent-generated placeholders — not financial advice. You review and
+          sign every swap; nothing executes automatically.
+        </p>
+        <p class="connected-wallet-board__suggestions-badge">
+          Placeholder mock data
+        </p>
+
+        <div class="connected-wallet-board__suggestion-list">
+          @for (suggestion of suggestions; track suggestion.id) {
+            <article
+              class="connected-wallet-board__suggestion-card"
+              [attr.data-risk]="suggestion.risk">
+              <div
+                class="connected-wallet-board__suggestion-motif"
+                aria-hidden="true">
+                <app-crossing-arrows-icon [size]="18" />
+              </div>
+
+              <div class="connected-wallet-board__suggestion-pair">
+                <span class="connected-wallet-board__suggestion-token">
+                  @if (tokenIconUrl(suggestion.fromSymbol); as fromIcon) {
+                    <img [src]="fromIcon" [alt]="" width="22" height="22" />
+                  } @else {
+                    <span
+                      class="connected-wallet-board__holding-icon--fallback"
+                      >{{ tokenAvatarFallback(suggestion.fromSymbol) }}</span
+                    >
+                  }
+                  {{ suggestion.fromSymbol }}
+                </span>
+                <app-crossing-arrows-icon [size]="16" />
+                <span class="connected-wallet-board__suggestion-token">
+                  @if (tokenIconUrl(suggestion.toSymbol); as toIcon) {
+                    <img [src]="toIcon" [alt]="" width="22" height="22" />
+                  } @else {
+                    <span
+                      class="connected-wallet-board__holding-icon--fallback"
+                      >{{ tokenAvatarFallback(suggestion.toSymbol) }}</span
+                    >
+                  }
+                  {{ suggestion.toSymbol }}
+                </span>
+              </div>
+
+              <div class="connected-wallet-board__suggestion-meta">
+                <span class="connected-wallet-board__suggestion-size">{{
+                  suggestion.suggestedSize
+                }}</span>
+                <span
+                  class="connected-wallet-board__suggestion-risk"
+                  [attr.data-risk]="suggestion.risk"
+                  >{{ riskLabel(suggestion) }}</span
+                >
+              </div>
+
+              <p class="connected-wallet-board__suggestion-rationale">
+                {{ suggestion.rationale }}
+              </p>
+
+              @if (suggestion.expectedBenefit) {
+                <p class="connected-wallet-board__suggestion-benefit">
+                  {{ suggestion.expectedBenefit }}
+                </p>
+              }
+
+              <button
+                type="button"
+                class="connected-wallet-board__review-btn"
+                [attr.tabindex]="suggestionsOpen ? 0 : -1"
+                (click)="reviewSwap(suggestion)">
+                Review swap
+              </button>
+            </article>
+          }
+        </div>
       </div>
+    </div>
+
+    @if (!suggestionsOpen) {
+      <p class="connected-wallet-board__sticky-hint">
+        Agent picks for this wallet — review before anything signs
+      </p>
     }
-  </div>
-
-  <div class="connected-wallet-board__card connected-wallet-board__card--soon">
-    <div class="connected-wallet-board__header">
-      <div class="connected-wallet-board__title">Activity</div>
-      <span class="connected-wallet-board__soon">Soon</span>
-    </div>
-    <div class="connected-wallet-board__meta">
-      Recent transfers and intent history
-    </div>
-  </div>
-
-  <div class="connected-wallet-board__card connected-wallet-board__card--soon">
-    <div class="connected-wallet-board__header">
-      <div class="connected-wallet-board__title">Send &amp; receive</div>
-      <span class="connected-wallet-board__soon">Soon</span>
-    </div>
-    <div class="connected-wallet-board__meta">
-      Move assets in and out of this wallet
-    </div>
-  </div>
+    <button
+      type="button"
+      class="connected-wallet-board__sticky-btn"
+      [attr.aria-expanded]="suggestionsOpen"
+      aria-controls="wallet-swap-suggestions"
+      (click)="toggleSuggestions()">
+      <app-crossing-arrows-icon [size]="18" />
+      <span>{{
+        suggestionsOpen
+          ? 'Hide swap suggestions'
+          : 'Cross-token swap suggestions'
+      }}</span>
+      <span class="connected-wallet-board__sticky-count" aria-hidden="true">{{
+        suggestions.length
+      }}</span>
+      <span class="connected-wallet-board__sticky-chevron" aria-hidden="true">{{
+        suggestionsOpen ? '▾' : '▴'
+      }}</span>
+    </button>
+  </footer>
 </section>
