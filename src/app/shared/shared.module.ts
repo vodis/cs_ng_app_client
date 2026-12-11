@@ -11,6 +11,7 @@ import { WalletBarComponent } from '@shared/components/wallet-bar/wallet-bar.com
 import { WalletMenuComponent } from '@shared/components/wallet-menu/wallet-menu.component';
 import { WalletAccountComponent } from '@shared/components/wallet-account/wallet-account.component';
 import { ConnectedWalletBoardComponent } from '@shared/components/connected-wallet-board/connected-wallet-board.component';
+import { CrossingArrowsIconComponent } from '@shared/components/crossing-arrows-icon/crossing-arrows-icon.component';
 import { SparklineComponent } from '@shared/components/sparkline/sparkline.component';
 import { SideModalComponent } from '@shared/components/side-modal/side-modal.component';
 import { TokenSelectPanelComponent } from '@shared/components/token-select-panel/token-select-panel.component';
@@ -52,6 +53,7 @@ const AngularMaterial = [
     CsCatalogCardComponent,
     CsExplainerBannerComponent,
     CsSwapSettingsComponent,
+    CrossingArrowsIconComponent,
   ],
   declarations: [
     AnimateLineComponent,
@@ -84,6 +86,7 @@ const AngularMaterial = [
     CsCatalogCardComponent,
     CsExplainerBannerComponent,
     CsSwapSettingsComponent,
+    CrossingArrowsIconComponent,
     AddFundsPanelComponent,
     LiveChartComponent,
     MarketOverviewChartComponent,

@@ -95,7 +95,7 @@ async function mockConsentApis(
 }
 
 async function openConsentPage(page: Page): Promise<void> {
-  await page.goto(`/en/portfolio/agent/authorize?transaction=${AUTH_ID}`);
+  await page.goto(`/en/settings/agent/authorize?transaction=${AUTH_ID}`);
   await expect(page.locator('.authorization-card')).toBeVisible({
     timeout: 30_000,
   });

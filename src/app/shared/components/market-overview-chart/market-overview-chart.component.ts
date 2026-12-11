@@ -30,7 +30,7 @@ export class MarketOverviewChartComponent
   implements AfterViewInit, OnChanges, OnDestroy
 {
   @Input() public series: MarketOverviewChartSeries[] = [];
-  @Input() public timeframe: '1H' | '1D' | '1W' = '1H';
+  @Input() public timeframe: '1H' | '1D' | '1W' | '1M' | '1Y' = '1W';
   @Input() public ariaLabel = 'Market comparison chart';
 
   @ViewChild('chartHost', { static: true })
@@ -150,18 +150,30 @@ export class MarketOverviewChartComponent
   }
 
   private minimumWindowSecs(): number {
-    if (this.timeframe === '1W') {
-      return 604_800;
+    switch (this.timeframe) {
+      case '1Y':
+        return 31_536_000;
+      case '1M':
+        return 2_592_000;
+      case '1W':
+        return 604_800;
+      case '1D':
+        return 86_400;
+      case '1H':
+      default:
+        return 3_600;
     }
-
-    if (this.timeframe === '1D') {
-      return 86_400;
-    }
-
-    return 3_600;
   }
 
   private formatTime(time: number): string {
+    if (this.timeframe === '1M' || this.timeframe === '1Y') {
+      return new Date(time * 1000).toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric',
+        ...(this.timeframe === '1Y' ? { year: '2-digit' as const } : {}),
+      });
+    }
+
     if (this.timeframe === '1W') {
       return new Date(time * 1000).toLocaleDateString([], {
         month: 'short',
