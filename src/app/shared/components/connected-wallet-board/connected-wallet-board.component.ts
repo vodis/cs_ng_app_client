@@ -85,10 +85,6 @@ const SUGGESTIONS_AUTO_OPEN_MS = 1000;
   selector: 'app-connected-wallet-board',
   standalone: false,
   templateUrl: './connected-wallet-board.component.html',
-  styleUrls: [
-    './connected-wallet-board.component.scss',
-    './connected-wallet-board-tokens.component.scss',
-  ],
 })
 export class ConnectedWalletBoardComponent implements AfterViewInit {
   private readonly changeDetector = inject(ChangeDetectorRef);
