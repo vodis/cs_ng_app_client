@@ -116,15 +116,56 @@ export function hasTransferEvidence(item: SwapHistoryItem): boolean {
   }
 }
 
+/** UI helper: prefers settled receipt, else quote (labeled separately in the UI). */
 export function historyPaidAtomic(item: SwapHistoryItem): string {
   return item.receipt?.amountIn ?? item.amountIn;
 }
 
+/** UI helper: prefers settled receipt on success, else quote. */
 export function historyReceivedAtomic(item: SwapHistoryItem): string {
   if (item.status === 'SUCCESS' && item.receipt?.amountOut) {
     return item.receipt.amountOut;
   }
   return item.amountOut;
+}
+
+/** Settled paid amount from receipt only — empty when unsupported. */
+export function settledPaidAtomic(item: SwapHistoryItem): string | null {
+  const atomic = item.receipt?.amountIn?.trim();
+  return atomic ? atomic : null;
+}
+
+/** Settled received amount from receipt only — empty when unsupported. */
+export function settledReceivedAtomic(item: SwapHistoryItem): string | null {
+  if (item.status !== 'SUCCESS') {
+    return null;
+  }
+  const atomic = item.receipt?.amountOut?.trim();
+  return atomic ? atomic : null;
+}
+
+export function quotedPaidAtomic(item: SwapHistoryItem): string {
+  return item.amountIn;
+}
+
+export function quotedReceivedAtomic(item: SwapHistoryItem): string {
+  return item.amountOut;
+}
+
+export function refundedAtomic(item: SwapHistoryItem): string | null {
+  const atomic = item.receipt?.refundedAmount?.trim();
+  return atomic ? atomic : null;
+}
+
+function csvAmount(
+  atomic: string | null,
+  decimals: number,
+  symbol: string
+): string {
+  if (!atomic) {
+    return '';
+  }
+  return `${formatHistoryAmountFull(atomic, decimals)} ${symbol}`;
 }
 
 export function toCsvRow(values: string[]): string {
@@ -142,6 +183,9 @@ export function buildHistoryCsv(items: readonly SwapHistoryItem[]): string {
     'Pair',
     'Paid',
     'Received',
+    'Quoted paid',
+    'Quoted received',
+    'Refunded',
     'Status',
     'Reference',
     'Recipient',
@@ -151,8 +195,27 @@ export function buildHistoryCsv(items: readonly SwapHistoryItem[]): string {
     toCsvRow([
       item.createdAt,
       `${item.sourceSymbol} → ${item.destinationSymbol}`,
-      `${formatHistoryAmountFull(historyPaidAtomic(item), item.sourceDecimals)} ${item.sourceSymbol}`,
-      `${formatHistoryAmountFull(historyReceivedAtomic(item), item.destinationDecimals)} ${item.destinationSymbol}`,
+      csvAmount(
+        settledPaidAtomic(item),
+        item.sourceDecimals,
+        item.sourceSymbol
+      ),
+      csvAmount(
+        settledReceivedAtomic(item),
+        item.destinationDecimals,
+        item.destinationSymbol
+      ),
+      csvAmount(
+        quotedPaidAtomic(item),
+        item.sourceDecimals,
+        item.sourceSymbol
+      ),
+      csvAmount(
+        quotedReceivedAtomic(item),
+        item.destinationDecimals,
+        item.destinationSymbol
+      ),
+      csvAmount(refundedAtomic(item), item.sourceDecimals, item.sourceSymbol),
       historyStatusChip(item),
       item.preparationId,
       item.recipient,

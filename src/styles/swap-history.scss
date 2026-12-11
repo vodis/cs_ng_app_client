@@ -85,6 +85,13 @@ app-swap-history {
     }
   }
 
+  &__scope-hint {
+    margin: -4px 0 0;
+    color: #8b9194;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
   &__filters {
     display: flex;
     flex-wrap: wrap;

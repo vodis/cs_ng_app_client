@@ -322,11 +322,77 @@ describe('SwapHistoryComponent recovery during outages', () => {
     const { element } = await setup(loaded, false);
     expect(element.querySelector('.swap-history__filters')).toBeTruthy();
     expect(element.textContent).toContain('Export CSV');
+    expect(element.textContent).toContain(
+      'Filters and CSV export apply to the currently loaded page.'
+    );
     expect(
       element.querySelector('.swap-history__title')?.textContent
     ).toContain('Exchange history');
     expect(
       element.querySelector('.swap-history__back')?.getAttribute('href')
     ).toBe('/');
+  });
+
+  it('pages through loaded rows before advancing the backend cursor', async () => {
+    const items = Array.from({ length: 40 }, (_, index) => ({
+      ...loaded.items[0],
+      preparationId: `ref-${index}`,
+      sourceSymbol: index < 25 ? 'NEAR' : 'ETH',
+    }));
+    const { fixture, element, history } = await setup(
+      { ...loaded, items, nextCursor: 'older-page' },
+      false
+    );
+    const component = fixture.componentInstance;
+    component.rowsPerPage = 25;
+    component.localPageIndex = 0;
+    fixture.detectChanges();
+    expect(component.visibleItems(items).map(item => item.preparationId)).toEqual(
+      items.slice(0, 25).map(item => item.preparationId)
+    );
+
+    component.showOlder(items, 'older-page');
+    fixture.detectChanges();
+    expect(component.localPageIndex).toBe(1);
+    expect(history.page).not.toHaveBeenCalled();
+    expect(component.visibleItems(items).map(item => item.preparationId)).toEqual(
+      items.slice(25, 40).map(item => item.preparationId)
+    );
+    expect(element.textContent).toContain('Older swaps');
+
+    component.showOlder(items, 'older-page');
+    expect(component.localPageIndex).toBe(0);
+    expect(history.page).toHaveBeenCalledWith('older-page');
+  });
+
+  it('refreshes open drawer details from the latest matching row', async () => {
+    const { fixture, element, state$ } = await setup(loaded, false);
+    openDetail(element);
+    fixture.detectChanges();
+    expect(document.body.textContent).toContain('pending-reference');
+    expect(document.body.textContent).toContain('Processing');
+
+    state$.next({
+      ...loaded,
+      items: [
+        {
+          ...loaded.items[0],
+          status: 'SUCCESS',
+          receipt: {
+            amountIn: '1000000000000000000000000',
+            amountOut: '1000000',
+            transactions: [],
+          },
+        },
+      ],
+    });
+    fixture.detectChanges();
+    expect(document.body.textContent).toContain('Completed');
+    expect(document.body.textContent).toContain('pending-reference');
+
+    state$.next({ ...loaded, items: [], nextCursor: null, signedIn: false });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.detailOpen).toBeFalse();
+    expect(fixture.componentInstance.selectedId).toBeNull();
   });
 });

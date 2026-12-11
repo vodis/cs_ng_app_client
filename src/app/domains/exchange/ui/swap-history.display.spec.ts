@@ -4,6 +4,8 @@ import {
   formatHistoryAmount,
   historyStatusChip,
   relativeTimeLabel,
+  settledPaidAtomic,
+  settledReceivedAtomic,
 } from './swap-history.display';
 
 describe('swap-history.display', () => {
@@ -40,10 +42,48 @@ describe('swap-history.display', () => {
     expect(relativeTimeLabel('2026-10-10T00:00:00Z', now)).toBe('1 hour ago');
   });
 
-  it('builds CSV with pair and status columns', () => {
-    const csv = buildHistoryCsv([base]);
-    expect(csv.split('\n')[0]).toContain('Pair');
-    expect(csv).toContain('NEAR → USDC');
-    expect(csv).toContain('Processing');
+  it('keeps CSV Paid/Received settled-only and exports quote/refund separately', () => {
+    const pending = buildHistoryCsv([base]);
+    const pendingHeader = pending.split('\n')[0];
+    expect(pendingHeader).toContain('Quoted paid');
+    expect(pendingHeader).toContain('Quoted received');
+    expect(pendingHeader).toContain('Refunded');
+    expect(settledPaidAtomic(base)).toBeNull();
+    expect(settledReceivedAtomic(base)).toBeNull();
+    // Pending row: empty settled Paid/Received, quote fields filled.
+    expect(pending).toContain('NEAR → USDC');
+    expect(pending).toContain('1 NEAR');
+    expect(pending).toContain('1 USDC');
+    expect(pending).toContain('Processing');
+
+    const settled: SwapHistoryItem = {
+      ...base,
+      status: 'SUCCESS',
+      receipt: {
+        amountIn: '900000000000000000000000',
+        amountOut: '950000',
+        transactions: [],
+      },
+    };
+    const settledCsv = buildHistoryCsv([settled]);
+    expect(settledPaidAtomic(settled)).toBe('900000000000000000000000');
+    expect(settledReceivedAtomic(settled)).toBe('950000');
+    expect(settledCsv).toContain('0.9 NEAR');
+    expect(settledCsv).toContain('0.95 USDC');
+    expect(settledCsv).toContain('Completed');
+
+    const refunded: SwapHistoryItem = {
+      ...base,
+      status: 'REFUNDED',
+      receipt: {
+        amountIn: '1000000000000000000000000',
+        refundedAmount: '250000000000000000000000',
+        transactions: [],
+      },
+    };
+    const refundedCsv = buildHistoryCsv([refunded]);
+    expect(settledReceivedAtomic(refunded)).toBeNull();
+    expect(refundedCsv).toContain('0.25 NEAR');
+    expect(refundedCsv).toContain('Refunded');
   });
 });

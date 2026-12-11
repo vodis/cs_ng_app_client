@@ -68,6 +68,7 @@ type StatusFilter = (typeof STATUS_FILTERS)[number];
                 type="button"
                 class="swap-history__page-btn"
                 [disabled]="!filteredItems(state.items).length"
+                title="Exports the currently loaded page only"
                 (click)="exportCsv(state.items)">
                 Export CSV
               </button>
@@ -129,6 +130,9 @@ type StatusFilter = (typeof STATUS_FILTERS)[number];
               </select>
             </label>
           </div>
+          <p class="swap-history__scope-hint">
+            Filters and CSV export apply to the currently loaded page.
+          </p>
         }
 
         @if (state.error) {
@@ -349,15 +353,15 @@ type StatusFilter = (typeof STATUS_FILTERS)[number];
                   type="button"
                   class="swap-history__page-btn"
                   [disabled]="state.loading"
-                  (click)="history.page('')">
+                  (click)="showLatest()">
                   Latest
                 </button>
-                @if (state.nextCursor) {
+                @if (canShowOlder(state.items, state.nextCursor)) {
                   <button
                     type="button"
                     class="swap-history__page-btn"
                     [disabled]="state.loading"
-                    (click)="history.page(state.nextCursor)">
+                    (click)="showOlder(state.items, state.nextCursor)">
                     Older swaps
                   </button>
                 }
@@ -381,114 +385,122 @@ type StatusFilter = (typeof STATUS_FILTERS)[number];
       size="compact"
       ariaLabelledBy="swap-history-detail-title"
       (closeRequested)="closeDetail()">
-      @if (selected; as item) {
-        <div class="swap-history-detail">
-          <header class="swap-history-detail__head">
-            <div>
-              <p class="swap-history-detail__eyebrow">Exchange</p>
-              <h2
-                id="swap-history-detail-title"
-                class="swap-history-detail__title">
-                {{ item.sourceSymbol }} → {{ item.destinationSymbol }}
-              </h2>
-            </div>
-            <span
-              class="swap-history__status-pill"
-              [attr.data-status]="statusTone(item)"
-              >{{ statusChip(item) }}</span
-            >
-          </header>
-          <dl class="swap-history-detail__rows">
-            <div>
-              <dt>Paid</dt>
-              <dd>
-                <button
-                  type="button"
-                  class="swap-history-detail__copy"
-                  (click)="copyText(paidFull(item) + ' ' + item.sourceSymbol)">
-                  {{ paidAmount(item) }} {{ item.sourceSymbol }}
-                  <span>({{ paidLabel(item) }})</span>
-                </button>
-              </dd>
-            </div>
-            <div>
-              <dt>Received</dt>
-              <dd>
-                <button
-                  type="button"
-                  class="swap-history-detail__copy"
-                  (click)="
-                    copyText(receivedFull(item) + ' ' + item.destinationSymbol)
-                  ">
-                  {{ receivedAmount(item) }} {{ item.destinationSymbol }}
-                  <span>({{ receivedLabel(item) }})</span>
-                </button>
-              </dd>
-            </div>
-            @if (refundedAmount(item); as refunded) {
+      @if (history.state$ | async; as detailState) {
+        @if (selectedDetail(detailState); as item) {
+          <div class="swap-history-detail">
+            <header class="swap-history-detail__head">
               <div>
-                <dt>Refunded</dt>
+                <p class="swap-history-detail__eyebrow">Exchange</p>
+                <h2
+                  id="swap-history-detail-title"
+                  class="swap-history-detail__title">
+                  {{ item.sourceSymbol }} → {{ item.destinationSymbol }}
+                </h2>
+              </div>
+              <span
+                class="swap-history__status-pill"
+                [attr.data-status]="statusTone(item)"
+                >{{ statusChip(item) }}</span
+              >
+            </header>
+            <dl class="swap-history-detail__rows">
+              <div>
+                <dt>Paid</dt>
                 <dd>
                   <button
                     type="button"
                     class="swap-history-detail__copy"
-                    (click)="copyText(refunded.full + ' ' + item.sourceSymbol)">
-                    {{ refunded.display }} {{ item.sourceSymbol }}
+                    (click)="
+                      copyText(paidFull(item) + ' ' + item.sourceSymbol)
+                    ">
+                    {{ paidAmount(item) }} {{ item.sourceSymbol }}
+                    <span>({{ paidLabel(item) }})</span>
                   </button>
                 </dd>
               </div>
-            }
-            <div>
-              <dt>When</dt>
-              <dd [attr.title]="item.createdAt | date: 'medium'">
-                {{ relativeTime(item.createdAt) }}
-              </dd>
+              <div>
+                <dt>Received</dt>
+                <dd>
+                  <button
+                    type="button"
+                    class="swap-history-detail__copy"
+                    (click)="
+                      copyText(
+                        receivedFull(item) + ' ' + item.destinationSymbol
+                      )
+                    ">
+                    {{ receivedAmount(item) }} {{ item.destinationSymbol }}
+                    <span>({{ receivedLabel(item) }})</span>
+                  </button>
+                </dd>
+              </div>
+              @if (refundedAmount(item); as refunded) {
+                <div>
+                  <dt>Refunded</dt>
+                  <dd>
+                    <button
+                      type="button"
+                      class="swap-history-detail__copy"
+                      (click)="
+                        copyText(refunded.full + ' ' + item.sourceSymbol)
+                      ">
+                      {{ refunded.display }} {{ item.sourceSymbol }}
+                    </button>
+                  </dd>
+                </div>
+              }
+              <div>
+                <dt>When</dt>
+                <dd [attr.title]="item.createdAt | date: 'medium'">
+                  {{ relativeTime(item.createdAt) }}
+                </dd>
+              </div>
+              <div>
+                <dt>Recipient</dt>
+                <dd>
+                  <button
+                    type="button"
+                    class="swap-history-detail__copy"
+                    (click)="copyText(item.recipient)">
+                    {{ item.recipient }}
+                  </button>
+                </dd>
+              </div>
+              <div>
+                <dt>Reference</dt>
+                <dd>
+                  <button
+                    type="button"
+                    class="swap-history-detail__copy"
+                    (click)="copyText(item.preparationId)">
+                    {{ item.preparationId }}
+                  </button>
+                </dd>
+              </div>
+              <div>
+                <dt>Network</dt>
+                <dd>{{ item.network }} → {{ item.destinationNetwork }}</dd>
+              </div>
+            </dl>
+            <div class="swap-history-detail__actions">
+              <button
+                type="button"
+                class="swap-history__page-btn"
+                (click)="history.check(item.preparationId)">
+                Check status
+              </button>
+              @if (primaryExplorer(item); as href) {
+                <a
+                  class="swap-history__tx-link"
+                  [href]="href"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Open explorer</a
+                >
+              }
             </div>
-            <div>
-              <dt>Recipient</dt>
-              <dd>
-                <button
-                  type="button"
-                  class="swap-history-detail__copy"
-                  (click)="copyText(item.recipient)">
-                  {{ item.recipient }}
-                </button>
-              </dd>
-            </div>
-            <div>
-              <dt>Reference</dt>
-              <dd>
-                <button
-                  type="button"
-                  class="swap-history-detail__copy"
-                  (click)="copyText(item.preparationId)">
-                  {{ item.preparationId }}
-                </button>
-              </dd>
-            </div>
-            <div>
-              <dt>Network</dt>
-              <dd>{{ item.network }} → {{ item.destinationNetwork }}</dd>
-            </div>
-          </dl>
-          <div class="swap-history-detail__actions">
-            <button
-              type="button"
-              class="swap-history__page-btn"
-              (click)="history.check(item.preparationId)">
-              Check status
-            </button>
-            @if (primaryExplorer(item); as href) {
-              <a
-                class="swap-history__tx-link"
-                [href]="href"
-                target="_blank"
-                rel="noopener noreferrer"
-                >Open explorer</a
-              >
-            }
           </div>
-        </div>
+        }
       }
     </app-side-modal>
   `,
@@ -508,12 +520,27 @@ export class SwapHistoryComponent implements OnInit, OnDestroy {
   statusFilter: StatusFilter = 'all';
   pairQuery = '';
   rowsPerPage = 25;
-  selected: SwapHistoryItem | null = null;
+  /** Client window within the currently loaded backend page. */
+  localPageIndex = 0;
+  selectedId: string | null = null;
   detailOpen = false;
 
   private querySub?: Subscription;
+  private detailSyncSub?: Subscription;
 
   ngOnInit(): void {
+    this.detailSyncSub = this.history.state$.subscribe(state => {
+      if (!this.detailOpen || !this.selectedId) {
+        return;
+      }
+      if (
+        !state.signedIn ||
+        !state.items.some(item => item.preparationId === this.selectedId)
+      ) {
+        this.closeDetail();
+      }
+    });
+
     if (this.compact) {
       return;
     }
@@ -529,11 +556,13 @@ export class SwapHistoryComponent implements OnInit, OnDestroy {
       )
         ? rows
         : 25;
+      this.localPageIndex = 0;
     });
   }
 
   ngOnDestroy(): void {
     this.querySub?.unsubscribe();
+    this.detailSyncSub?.unsubscribe();
   }
 
   inactiveTitle(presence: 'authenticated' | 'guest' | 'expired'): string {
@@ -572,21 +601,58 @@ export class SwapHistoryComponent implements OnInit, OnDestroy {
     if (this.compact) {
       return filtered.slice(0, PREVIEW_ROW_LIMIT);
     }
-    return filtered.slice(0, this.rowsPerPage);
+    const start = this.localPageIndex * this.rowsPerPage;
+    return filtered.slice(start, start + this.rowsPerPage);
+  }
+
+  canShowOlder(
+    items: readonly SwapHistoryItem[],
+    nextCursor: string | null
+  ): boolean {
+    if (this.compact) {
+      return false;
+    }
+    const filtered = this.filteredItems(items);
+    const nextStart = (this.localPageIndex + 1) * this.rowsPerPage;
+    return nextStart < filtered.length || Boolean(nextCursor);
+  }
+
+  showLatest(): void {
+    this.localPageIndex = 0;
+    this.history.page('');
+  }
+
+  showOlder(
+    items: readonly SwapHistoryItem[],
+    nextCursor: string | null
+  ): void {
+    const filtered = this.filteredItems(items);
+    const nextStart = (this.localPageIndex + 1) * this.rowsPerPage;
+    if (nextStart < filtered.length) {
+      this.localPageIndex += 1;
+      return;
+    }
+    if (nextCursor) {
+      this.localPageIndex = 0;
+      this.history.page(nextCursor);
+    }
   }
 
   onStatusFilter(value: StatusFilter): void {
     this.statusFilter = value;
+    this.localPageIndex = 0;
     void this.syncQuery();
   }
 
   onPairQuery(value: string): void {
     this.pairQuery = value;
+    this.localPageIndex = 0;
     void this.syncQuery();
   }
 
   onRowsPerPage(value: number): void {
     this.rowsPerPage = value;
+    this.localPageIndex = 0;
     void this.syncQuery();
   }
 
@@ -607,13 +673,25 @@ export class SwapHistoryComponent implements OnInit, OnDestroy {
   }
 
   openDetail(item: SwapHistoryItem): void {
-    this.selected = item;
+    this.selectedId = item.preparationId;
     this.detailOpen = true;
   }
 
   closeDetail(): void {
     this.detailOpen = false;
-    this.selected = null;
+    this.selectedId = null;
+  }
+
+  selectedDetail(state: {
+    signedIn: boolean;
+    items: readonly SwapHistoryItem[];
+  }): SwapHistoryItem | null {
+    if (!this.detailOpen || !this.selectedId || !state.signedIn) {
+      return null;
+    }
+    return (
+      state.items.find(item => item.preparationId === this.selectedId) ?? null
+    );
   }
 
   paidAmount(item: SwapHistoryItem): string {
