@@ -156,7 +156,7 @@ describe('MobileBottomNavComponent', () => {
       'Exchange',
       'Profile',
       'Transactions',
-      'Portfolio',
+      'Settings',
       'Grow',
       'Bots',
       'Craftscript.com',
@@ -176,7 +176,7 @@ describe('MobileBottomNavComponent', () => {
       '/',
       '/profile',
       '/transactions',
-      '/portfolio',
+      '/settings',
       '/farm',
       '/proposals',
     ]);

@@ -93,7 +93,7 @@ test.describe('Login Terms acceptance', () => {
       termsAcceptance: 'stale',
     });
 
-    await page.goto('/en/portfolio');
+    await page.goto('/en/settings');
     await expect(page).toHaveURL(/\/en\/terms/);
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(
       'Our Terms of Service have changed'

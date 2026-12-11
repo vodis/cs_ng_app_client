@@ -69,9 +69,9 @@ Production wallet remote policy:
 - Keep wallet, passkey, and swap onboarding on `/profile` so first-time
   users can enter the app shell immediately.
 - Sidebar **Profile** links to `/profile`; the header account icon links to
-  `/portfolio`. Header chrome also includes a notifications icon (no feed yet)
+  `/settings`. Header chrome also includes a notifications icon (no feed yet)
   and a wallets icon that opens the wallet MFE drawer.
-- `/portfolio` includes Enable 2FA and Manage passkey cards. Passkey enable
+- `/settings` includes Enable 2FA and Manage passkey cards. Passkey enable
   uses the existing provider-neutral `linkPasskey()` contract; disable/recover
   and 2FA enrollment remain host UI until the auth-provider contract grows.
 - Keep profile integrations behind `ProfileFacade`; do not inject auth, wallet
@@ -248,7 +248,7 @@ Host auth routes live under `src/app/pages/auth/`.
 | `/login`           | Public      | Passkey, Google, Apple, Telegram always shown; email code fallback |
 | `/register`        | Public      | Account creation only; wallet setup is separate                    |
 | `/profile`         | `AuthGuard` | Balance hero, onboarding, activity, wallets                        |
-| `/portfolio`       | `AuthGuard` | Agent preferences, 2FA/passkey, sessions (no holdings)             |
+| `/settings`        | `AuthGuard` | Agents, security, account (legacy `/portfolio` redirects here)     |
 | `/generate-wallet` | `AuthGuard` | Legacy redirect to `/profile`                                      |
 
 ### Login expectations
@@ -266,7 +266,7 @@ Host auth routes live under `src/app/pages/auth/`.
 - Login is optional for public shell routes. Do not redirect `/`, `/farm`,
   `/proposals`, `/home`, `/transactions`, or `/history` to `/login`.
 - Missing or non-renewable sessions redirect to `/login?returnUrl=<safe-path>`
-  only on protected account routes (`/profile`, `/portfolio`).
+  only on protected account routes (`/profile`, `/settings`).
 - `AuthGuard` waits for auth-provider readiness before attempting refresh.
 - On public routes, `AuthSessionService` still hydrates the host session after
   the provider is `ready` so the header shows the profile icon when a valid
