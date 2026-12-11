@@ -516,7 +516,7 @@ export class ProfileFacade implements OnDestroy {
     return this.router.navigateByUrl(this.loginPath());
   }
 
-  public navigateTo(path: '/' | '/portfolio'): Promise<boolean> {
+  public navigateTo(path: '/' | '/settings'): Promise<boolean> {
     return this.router.navigateByUrl(this.localizedRouting.path(path));
   }
 }

@@ -468,10 +468,10 @@ describe('ProfileComponent', () => {
     );
   });
 
-  it('routes Analyze AI to the portfolio page', async () => {
+  it('routes Analyze AI to the settings page', async () => {
     await component.openAnalyzeAi();
-    expect(localizedRouting.path).toHaveBeenCalledWith('/portfolio');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/en/portfolio');
+    expect(localizedRouting.path).toHaveBeenCalledWith('/settings');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/en/settings');
   });
 
   it('keeps a visible address suffix for long wallet ids', () => {

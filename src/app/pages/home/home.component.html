@@ -372,6 +372,9 @@
                       [timeframe]="selectedComparisonTimeframe"
                       [ariaLabel]="comparisonChartAriaLabel()">
                     </app-market-overview-chart>
+                    @if (comparisonHistoryLimitedNote(); as limitedNote) {
+                      <p class="chart__limited">{{ limitedNote }}</p>
+                    }
                   }
                 </div>
               }

@@ -1,12 +1,16 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, UrlTree } from '@angular/router';
 import {
   DEFAULT_LOCALE_SLUG,
   isLocaleSlug,
   languageToLocaleSlug,
+  localeSlugFromUrl,
   localizedPath,
   localeSlugToLanguage,
   LocalizedRoutingService,
   preferredLocalePath,
   preferredLocaleRedirect,
+  preferredLocaleRedirectTo,
   stripLocalePrefix,
 } from './localized-routing.service';
 
@@ -74,4 +78,36 @@ describe('localized routing helpers', () => {
     expect(preferredLocalePath('/ua/proposals')).toBe('/pt/proposals');
     expect(preferredLocalePath('/ua?ref=invite')).toBe('/pt?ref=invite');
   });
+
+  it('reads locale slugs from absolute navigation URLs', () => {
+    expect(localeSlugFromUrl('/pt/portfolio#portfolio-security')).toBe('pt');
+    expect(localeSlugFromUrl('/ua/settings?connect=device')).toBe('ua');
+    expect(localeSlugFromUrl('/settings?connect=device')).toBeNull();
+  });
+
+  it('preserves query params and fragment on unprefixed settings redirects', () => {
+    spyOn(window.localStorage, 'getItem').and.returnValue('PT');
+    TestBed.configureTestingModule({
+      providers: [provideRouter([])],
+    });
+
+    const result = TestBed.runInInjectionContext(() =>
+      preferredLocaleRedirectTo('/settings')({
+        queryParams: { connect: 'device' },
+        fragment: 'portfolio-ai',
+        url: [],
+        params: {},
+        data: {},
+        outlet: 'primary',
+        routeConfig: null,
+        title: undefined,
+      })
+    );
+
+    expect(result).toBeInstanceOf(UrlTree);
+    expect((result as UrlTree).toString()).toBe(
+      '/pt/settings?connect=device#portfolio-ai'
+    );
+  });
 });
+

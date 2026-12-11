@@ -54,7 +54,7 @@ async function openAuthenticatedProfile(page: Page): Promise<void> {
 }
 
 test.describe('Profile Analyze AI placement', () => {
-  test('shows one Analyze AI control below 768px and opens portfolio', async ({
+  test('shows one Analyze AI control below 768px and opens settings', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 767, height: 844 });
@@ -66,10 +66,10 @@ test.describe('Profile Analyze AI placement', () => {
     await expect(page.locator('.profile-shell__fund-action--ai')).toBeHidden();
 
     await analyzeAi.click();
-    await expect(page).toHaveURL(/\/en\/portfolio/);
+    await expect(page).toHaveURL(/\/en\/settings/);
   });
 
-  test('shows one Analyze AI control at desktop width and opens portfolio', async ({
+  test('shows one Analyze AI control at desktop width and opens settings', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
@@ -81,6 +81,6 @@ test.describe('Profile Analyze AI placement', () => {
     await expect(page.locator('.profile-shell__analyze-ai')).toBeHidden();
 
     await analyzeAi.click();
-    await expect(page).toHaveURL(/\/en\/portfolio/);
+    await expect(page).toHaveURL(/\/en\/settings/);
   });
 });

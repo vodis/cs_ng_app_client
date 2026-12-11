@@ -62,9 +62,9 @@ export class MobileBottomNavComponent implements OnInit, OnDestroy {
       url: '/transactions',
     },
     {
-      name: 'Texts.sidebar-portfolio',
-      fallback: 'Portfolio',
-      url: '/portfolio',
+      name: 'Texts.sidebar-settings',
+      fallback: 'Settings',
+      url: '/settings',
     },
     {
       name: 'Texts.sidebar-farm',

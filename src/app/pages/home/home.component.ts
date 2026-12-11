@@ -98,8 +98,27 @@ import { createTraceId } from '@core/trace/create-trace-id';
 
 type TokenSelectorSide = 'from' | 'to';
 
-type ComparisonTimeframe = '1H' | '1D' | '1W';
+type ComparisonTimeframe = '1H' | '1D' | '1W' | '1M' | '1Y';
 type MarketChartMode = 'price' | 'relative';
+
+/**
+ * Timeframes the BFF `/markets/comparison` endpoint currently accepts.
+ * Keep 1M/1Y out of the UI until backend support ships.
+ */
+const BFF_COMPARISON_TIMEFRAMES: readonly ComparisonTimeframe[] = [
+  '1H',
+  '1D',
+  '1W',
+] as const;
+
+/** Expected lookback in seconds — used for limited-history notes. */
+const COMPARISON_LOOKBACK_SECS: Record<ComparisonTimeframe, number> = {
+  '1H': 3_600,
+  '1D': 86_400,
+  '1W': 604_800,
+  '1M': 2_592_000,
+  '1Y': 31_536_000,
+};
 
 /** Omit placeholder dashes so Confirm swap never shows raw "—". */
 function optionalFiatField(
@@ -236,12 +255,10 @@ export class HomeComponent {
   public comparisonChartSeries: MarketOverviewChartSeries[] = [];
   public comparisonLoading = true;
   public comparisonError = '';
-  public selectedComparisonTimeframe: ComparisonTimeframe = '1H';
+  public selectedComparisonTimeframe: ComparisonTimeframe = '1W';
   public selectedMarketChartMode: MarketChartMode = 'price';
   public readonly comparisonTimeframes: ComparisonTimeframe[] = [
-    '1H',
-    '1D',
-    '1W',
+    ...BFF_COMPARISON_TIMEFRAMES,
   ];
   /** Temporary display labels until market/product metadata comes from the BFF. */
   public readonly marketMetaMock = {
@@ -2995,14 +3012,19 @@ export class HomeComponent {
       return;
     }
 
+    // Align both tokens to a shared start so % lines share one baseline.
+    const aligned = this.alignComparisonSeriesStarts(
+      baseSeries.points,
+      quoteSeries.points
+    );
     const chartSeries = (
       this.selectedMarketChartMode === 'relative'
         ? [
             {
               symbol: `${toSymbol}-${fromSymbol}`,
               points: this.buildComparisonDifferencePoints(
-                baseSeries.points,
-                quoteSeries.points
+                aligned.base,
+                aligned.quote
               ),
               color: this.tokenColor(toSymbol),
             },
@@ -3010,12 +3032,12 @@ export class HomeComponent {
         : [
             {
               symbol: fromSymbol,
-              points: this.buildIndexedPriceChangePoints(baseSeries.points),
+              points: this.buildIndexedPriceChangePoints(aligned.base),
               color: this.tokenColor(fromSymbol),
             },
             {
               symbol: toSymbol,
-              points: this.buildIndexedPriceChangePoints(quoteSeries.points),
+              points: this.buildIndexedPriceChangePoints(aligned.quote),
               color: this.tokenColor(toSymbol),
             },
           ]
@@ -3071,6 +3093,26 @@ export class HomeComponent {
 
   private clearComparisonChart(): void {
     this.comparisonChartSeries = [];
+  }
+
+  /**
+   * Truncate both series to the later start time so relative % moves share a
+   * baseline. Returns empty arrays when either series has no overlap.
+   */
+  private alignComparisonSeriesStarts(
+    basePoints: MarketComparisonPoint[],
+    quotePoints: MarketComparisonPoint[]
+  ): { base: MarketComparisonPoint[]; quote: MarketComparisonPoint[] } {
+    const baseSorted = this.sortedFiniteComparisonPoints(basePoints);
+    const quoteSorted = this.sortedFiniteComparisonPoints(quotePoints);
+    if (baseSorted.length === 0 || quoteSorted.length === 0) {
+      return { base: [], quote: [] };
+    }
+    const commonStart = Math.max(baseSorted[0].time, quoteSorted[0].time);
+    return {
+      base: baseSorted.filter(point => point.time >= commonStart),
+      quote: quoteSorted.filter(point => point.time >= commonStart),
+    };
   }
 
   private buildComparisonDifferencePoints(
@@ -3190,21 +3232,32 @@ export class HomeComponent {
   }
 
   private timeframeLabel(timeframe: ComparisonTimeframe): string {
-    if (timeframe === '1H') {
-      return 'the last hour';
+    switch (timeframe) {
+      case '1H':
+        return 'the last hour';
+      case '1D':
+        return 'the last 24 hours';
+      case '1W':
+        return 'the last 7 days';
+      case '1M':
+        return 'the last month';
+      case '1Y':
+        return 'the last year';
     }
-
-    if (timeframe === '1D') {
-      return 'the last 24 hours';
-    }
-
-    return 'the last 7 days';
   }
 
   private formatComparisonTime(
     time: number,
     timeframe: ComparisonTimeframe
   ): string {
+    if (timeframe === '1M' || timeframe === '1Y') {
+      return new Date(time * 1000).toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric',
+        ...(timeframe === '1Y' ? { year: '2-digit' as const } : {}),
+      });
+    }
+
     if (timeframe === '1W') {
       return new Date(time * 1000).toLocaleDateString([], {
         month: 'short',
@@ -3274,6 +3327,45 @@ export class HomeComponent {
     }
 
     return `${this.tokenSymbolLabel(this.fromToken)} and ${this.tokenSymbolLabel(this.toToken)} are normalized to 0% at the start of the selected timeframe`;
+  }
+
+  /** Shown when either token covers much less than the selected window. */
+  public comparisonHistoryLimitedNote(): string | null {
+    if (this.comparisonLoading || this.comparisonError || !this.comparison) {
+      return null;
+    }
+
+    const missingHistory =
+      !this.comparison.baseToken.historyAvailable ||
+      !this.comparison.quoteToken.historyAvailable;
+    const expected = COMPARISON_LOOKBACK_SECS[this.selectedComparisonTimeframe];
+    const series = Array.isArray(this.comparison.series)
+      ? this.comparison.series
+      : [];
+    const coverage = series
+      .map(item => this.sortedFiniteComparisonPoints(item.points ?? []))
+      .filter(points => points.length > 0);
+
+    if (coverage.length < 2) {
+      return missingHistory || coverage.length > 0
+        ? 'Limited history for this range — showing available data.'
+        : null;
+    }
+
+    const starts = coverage.map(points => points[0].time);
+    const spans = coverage.map(
+      points => points[points.length - 1].time - points[0].time
+    );
+    const startSkewSecs = Math.max(...starts) - Math.min(...starts);
+    const shortSeries = spans.some(span => span < expected * 0.7);
+    // Different start dates would otherwise hide a partial series in a combined span.
+    const misalignedStarts = startSkewSecs > expected * 0.05;
+
+    if (missingHistory || shortSeries || misalignedStarts) {
+      return 'Limited history for this range — showing available data.';
+    }
+
+    return null;
   }
 
   private isQuoteRecord(value: unknown): value is Record<string, unknown> {
