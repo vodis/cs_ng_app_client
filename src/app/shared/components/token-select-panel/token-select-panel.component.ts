@@ -322,6 +322,27 @@ export class TokenSelectPanelComponent implements OnChanges {
     return parts.join(', ');
   }
 
+  public holdingAriaLabel(holding: LinkedTokenHolding): string {
+    const summary = this.holdingSummary(holding);
+    const parts = [
+      this.assetSymbol(holding.token),
+      `on ${this.networkName(holding.token)}`,
+      holding.wallet.address,
+      summary.label,
+    ];
+    if (summary.incomplete) {
+      parts.push('balance incomplete');
+    }
+    if (!this.canSelectFundingHolding(holding)) {
+      parts.push('balance only');
+    } else if (holding.wallet.isPrimary) {
+      parts.push('active wallet');
+    } else {
+      parts.push('use as active wallet');
+    }
+    return parts.join(', ');
+  }
+
   private balanceSortRank(token: ExchangeToken): number {
     const summary = this.balanceSummary([token]);
     if (summary.label === 'Balance unavailable') {
