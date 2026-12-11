@@ -12,11 +12,17 @@ import {
   type ActiveWalletBalances,
 } from '@domains/wallet/application/active-wallet.facade';
 import {
+  balanceAmountExact,
   balanceQuantity,
   balanceTokenAvatarFallback,
   balanceTokenIconUrl,
   formatBalanceUsdDisplay,
 } from '../../../pages/auth/profile/profile-balance-display.utils';
+import { PortfolioApiService } from '../../../pages/portfolio/portfolio-api.service';
+import type {
+  PortfolioPosition,
+  PortfolioSnapshot,
+} from '../../../pages/portfolio/portfolio.models';
 import { hasPositiveBalance } from '@shared/utils/balance-asset.utils';
 import { MarketSnapshotsService } from '@shared/services/market-snapshots.service';
 import type { WalletBalance } from '@shared/services/wallet-balances.service';
@@ -48,6 +54,13 @@ import {
 const MAX_TOKEN_FRACTION_DIGITS = 6;
 const DUST_TOKEN_LABEL = '<0.000001';
 
+/**
+ * Mock NEAR→USDC (etc.) cards are markup samples only. Keep off in the
+ * production drawer until Review swap has a real host action.
+ * Flip to true on a local demo path when designing the sheet.
+ */
+const WALLET_SWAP_SUGGESTION_DEMOS = false;
+
 function formatHoldingAmountDisplay(row: WalletBalance): string {
   const quantity = balanceQuantity(row);
   if (quantity === 0) {
@@ -62,6 +75,14 @@ function formatHoldingAmountDisplay(row: WalletBalance): string {
     return DUST_TOKEN_LABEL;
   }
   return compact;
+}
+
+function parseUsdField(value: string | null | undefined): number | null {
+  if (value == null || value === '') {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export type ConnectedWalletBoardRow = {
@@ -81,6 +102,8 @@ const marketRefreshMs = 60_000;
 /** Delay before agent suggestions sheet slides up after the wallet panel opens. */
 const SUGGESTIONS_AUTO_OPEN_MS = 1000;
 
+type PortfolioLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
 @Component({
   selector: 'app-connected-wallet-board',
   standalone: false,
@@ -91,6 +114,7 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly activeWallet = inject(ActiveWalletFacade);
   private readonly marketSnapshots = inject(MarketSnapshotsService);
+  private readonly portfolioApi = inject(PortfolioApiService);
 
   public state?: ActiveWalletState;
   public balances?: ActiveWalletBalances;
@@ -98,12 +122,20 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
   public readonly networks = EVM_CHAINS;
   /** Starts closed so the sheet can animate in when the wallet panel opens. */
   public suggestionsOpen = false;
-  /** Full mock list kept for later; panel shows one proactive card at a time. */
-  public readonly suggestions = WALLET_SWAP_SUGGESTIONS_PLACEHOLDER.slice(0, 1);
+  /** Demo mocks stay gated; production drawer shows an unavailable state. */
+  public readonly suggestions: WalletSwapSuggestionMock[] =
+    WALLET_SWAP_SUGGESTION_DEMOS
+      ? WALLET_SWAP_SUGGESTIONS_PLACEHOLDER.slice(0, 1)
+      : [];
+  public readonly suggestionsUnavailable = this.suggestions.length === 0;
   public copyFeedback: string | null = null;
   private marketRequestKey: string | undefined;
   private marketSubscription: Subscription | undefined;
   private markets = new Map<string, WalletMarketSnapshot>();
+  private portfolio: PortfolioSnapshot | null = null;
+  private portfolioStatus: PortfolioLoadStatus = 'idle';
+  private portfolioRequestKey: string | undefined;
+  private portfolioRequestId = 0;
   private copyFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
   private autoOpenTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -116,12 +148,15 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
         this.selectedEvmChainId = state.network?.startsWith('eip155:')
           ? Number(state.network.split(':')[1])
           : null;
+        this.refreshPortfolioValuation();
       });
     this.activeWallet.balances$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(state => {
         this.balances = state;
         this.refreshMarkets(state.rows);
+        // Balance refreshes can change which holdings need valuation.
+        this.refreshPortfolioValuation(true);
       });
     this.destroyRef.onDestroy(() => {
       if (this.autoOpenTimer != null) {
@@ -132,6 +167,10 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
 
   public ngAfterViewInit(): void {
     // Wait a beat after mount so closed→open CSS transition is visible.
+    // Skip auto-open when demos are gated — no personalized cards to surface.
+    if (this.suggestionsUnavailable) {
+      return;
+    }
     this.autoOpenTimer = setTimeout(() => {
       this.suggestionsOpen = true;
       this.changeDetector.markForCheck();
@@ -203,25 +242,52 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
   }
 
   public get totalWalletValueLabel(): string {
-    const rows = this.rows;
-    if (rows.length === 0) {
-      return formatBalanceUsdDisplay(null, { isZeroBalance: true });
-    }
-    let sum = 0;
-    let priced = 0;
-    for (const row of rows) {
-      if (row.usdValue != null && Number.isFinite(row.usdValue)) {
-        sum += row.usdValue;
-        priced += 1;
+    const status = this.balances?.status;
+    const hasHoldings = this.rows.length > 0;
+
+    if (!hasHoldings) {
+      if (status === 'loading') {
+        return formatBalanceUsdDisplay(null, {
+          isZeroBalance: false,
+          portfolioLoading: true,
+        });
       }
-    }
-    if (priced === 0) {
+      if (status === 'error' || status === 'partial') {
+        return formatBalanceUsdDisplay(null, { isZeroBalance: false });
+      }
+      if (status === 'ready') {
+        return formatBalanceUsdDisplay(null, { isZeroBalance: true });
+      }
       return formatBalanceUsdDisplay(null, {
         isZeroBalance: false,
-        portfolioLoading: this.balances?.status === 'loading',
+        portfolioLoading: true,
       });
     }
-    return formatBalanceUsdDisplay(sum, { isZeroBalance: false });
+
+    if (this.portfolioStatus === 'loading' || this.portfolioStatus === 'idle') {
+      return formatBalanceUsdDisplay(null, {
+        isZeroBalance: false,
+        portfolioLoading: true,
+      });
+    }
+
+    if (this.portfolioStatus === 'error' || !this.portfolio) {
+      return formatBalanceUsdDisplay(null, { isZeroBalance: false });
+    }
+
+    const total = parseUsdField(this.portfolio.totalValue);
+    const unpriced = this.portfolio.unpricedPositionCount ?? 0;
+    if (unpriced > 0) {
+      const anyPriced = this.portfolio.positions.some(
+        position => parseUsdField(position.valueUsd) != null
+      );
+      if (!anyPriced || total == null) {
+        return formatBalanceUsdDisplay(null, { isZeroBalance: false });
+      }
+      return `${formatBalanceUsdDisplay(total, { isZeroBalance: false })} · partial`;
+    }
+
+    return formatBalanceUsdDisplay(total, { isZeroBalance: false });
   }
 
   public get balancesCopy(): string {
@@ -256,8 +322,12 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
   }
 
   public get showUsdColumn(): boolean {
-    return this.rows.some(
-      row => row.usdValue != null && Number.isFinite(row.usdValue)
+    return (
+      this.portfolioStatus === 'loading' ||
+      this.portfolioStatus === 'idle' ||
+      this.rows.some(
+        row => row.usdValue != null && Number.isFinite(row.usdValue)
+      )
     );
   }
 
@@ -309,6 +379,7 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
 
   public retryBalances(): void {
     this.activeWallet.refreshBalances();
+    this.refreshPortfolioValuation(true);
   }
 
   public toggleSuggestions(): void {
@@ -382,37 +453,100 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
   }
 
   public reviewSwap(suggestion: WalletSwapSuggestionMock): void {
-    // Markup only — Token Exchange prefill lands in a follow-up task.
+    if (this.suggestionsUnavailable) {
+      return;
+    }
+    // Markup-only demo path — Token Exchange prefill lands in a follow-up.
     void suggestion.id;
   }
 
   private toHoldingRow(row: WalletBalance): ConnectedWalletBoardRow {
     const symbol = row.symbol.trim().toUpperCase();
-    const market = this.markets.get(symbol) ?? emptyMarketSnapshot(symbol);
+    const snapshot = this.markets.get(symbol) ?? emptyMarketSnapshot(symbol);
+    const position = this.portfolioPositionFor(row);
     const quantity = balanceQuantity(row);
-    const usdValue =
-      market.priceUsd > 0 && Number.isFinite(quantity)
-        ? quantity * market.priceUsd
-        : null;
-    const amountFull =
-      row.balanceDecimal && row.balanceDecimal !== ''
-        ? row.balanceDecimal
-        : row.balanceRaw;
+    const usdValue = parseUsdField(position?.valueUsd ?? null);
+    const bffPrice = parseUsdField(position?.priceUsd ?? null);
+    // Prefer BFF asset-specific price so same-ticker holdings stay distinct.
+    const market: WalletMarketSnapshot = {
+      ...snapshot,
+      priceUsd:
+        bffPrice != null && bffPrice > 0
+          ? bffPrice
+          : this.portfolioStatus === 'ready'
+            ? 0
+            : snapshot.priceUsd,
+    };
 
     return {
       id: `${row.network}:${row.assetId}`,
       symbol: row.symbol,
       amountDisplay: formatHoldingAmountDisplay(row),
-      amountFull,
+      amountFull: balanceAmountExact(row),
       usdValue,
       usdLabel: formatBalanceUsdDisplay(usdValue, {
         isZeroBalance: quantity === 0,
+        portfolioLoading:
+          this.portfolioStatus === 'loading' || this.portfolioStatus === 'idle',
       }),
       iconUrl: balanceTokenIconUrl(symbol),
       avatarFallback: balanceTokenAvatarFallback(symbol),
       stale: row.stale,
       market,
     };
+  }
+
+  private portfolioPositionFor(
+    balance: WalletBalance
+  ): PortfolioPosition | undefined {
+    const positions = this.portfolio?.positions ?? [];
+    return (
+      positions.find(position => position.assetId === balance.assetId) ??
+      positions.find(
+        position =>
+          position.symbol === balance.symbol &&
+          position.walletRef === balance.walletAddress
+      )
+    );
+  }
+
+  private refreshPortfolioValuation(force = false): void {
+    const account = this.account.trim();
+    const network = this.state?.network?.trim() ?? '';
+    if (!account || !network) {
+      this.portfolio = null;
+      this.portfolioStatus = 'idle';
+      this.portfolioRequestKey = undefined;
+      return;
+    }
+
+    const key = `${account}|${network}`;
+    if (!force && key === this.portfolioRequestKey) {
+      return;
+    }
+
+    this.portfolioRequestKey = key;
+    const requestId = ++this.portfolioRequestId;
+    this.portfolioStatus = 'loading';
+
+    void this.portfolioApi
+      .loadPortfolio({ walletAddress: account, network })
+      .then(snapshot => {
+        if (requestId !== this.portfolioRequestId) {
+          return;
+        }
+        this.portfolio = snapshot;
+        this.portfolioStatus = 'ready';
+        this.changeDetector.markForCheck();
+      })
+      .catch(() => {
+        if (requestId !== this.portfolioRequestId) {
+          return;
+        }
+        this.portfolio = null;
+        this.portfolioStatus = 'error';
+        this.changeDetector.markForCheck();
+      });
   }
 
   private showCopyFeedback(message: string): void {

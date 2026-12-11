@@ -198,87 +198,99 @@
           class="connected-wallet-board__sheet-handle"
           aria-hidden="true"></div>
         <p class="connected-wallet-board__suggestions-disclaimer">
-          Agent-generated placeholders — not financial advice. You review and
+          Agent-generated suggestions — not financial advice. You review and
           sign every swap; nothing executes automatically.
         </p>
-        <p class="connected-wallet-board__suggestions-badge">
-          Placeholder mock data
-        </p>
 
-        <div class="connected-wallet-board__suggestion-list">
-          @for (suggestion of suggestions; track suggestion.id) {
-            <article
-              class="connected-wallet-board__suggestion-card"
-              [attr.data-risk]="suggestion.risk">
-              <div
-                class="connected-wallet-board__suggestion-motif"
-                aria-hidden="true">
-                <app-crossing-arrows-icon [size]="18" />
-              </div>
+        @if (suggestionsUnavailable) {
+          <p class="connected-wallet-board__suggestions-empty" role="status">
+            Swap suggestions unavailable until personalized picks can open a
+            real exchange action.
+          </p>
+        } @else {
+          <p class="connected-wallet-board__suggestions-badge">
+            Placeholder mock data
+          </p>
 
-              <div class="connected-wallet-board__suggestion-pair">
-                <span class="connected-wallet-board__suggestion-token">
-                  @if (tokenIconUrl(suggestion.fromSymbol); as fromIcon) {
-                    <img [src]="fromIcon" [alt]="" width="22" height="22" />
-                  } @else {
-                    <span
-                      class="connected-wallet-board__holding-icon--fallback"
-                      >{{ tokenAvatarFallback(suggestion.fromSymbol) }}</span
-                    >
-                  }
-                  {{ suggestion.fromSymbol }}
-                </span>
-                <app-crossing-arrows-icon [size]="16" />
-                <span class="connected-wallet-board__suggestion-token">
-                  @if (tokenIconUrl(suggestion.toSymbol); as toIcon) {
-                    <img [src]="toIcon" [alt]="" width="22" height="22" />
-                  } @else {
-                    <span
-                      class="connected-wallet-board__holding-icon--fallback"
-                      >{{ tokenAvatarFallback(suggestion.toSymbol) }}</span
-                    >
-                  }
-                  {{ suggestion.toSymbol }}
-                </span>
-              </div>
+          <div class="connected-wallet-board__suggestion-list">
+            @for (suggestion of suggestions; track suggestion.id) {
+              <article
+                class="connected-wallet-board__suggestion-card"
+                [attr.data-risk]="suggestion.risk">
+                <div
+                  class="connected-wallet-board__suggestion-motif"
+                  aria-hidden="true">
+                  <app-crossing-arrows-icon [size]="18" />
+                </div>
 
-              <div class="connected-wallet-board__suggestion-meta">
-                <span class="connected-wallet-board__suggestion-size">{{
-                  suggestion.suggestedSize
-                }}</span>
-                <span
-                  class="connected-wallet-board__suggestion-risk"
-                  [attr.data-risk]="suggestion.risk"
-                  >{{ riskLabel(suggestion) }}</span
-                >
-              </div>
+                <div class="connected-wallet-board__suggestion-pair">
+                  <span class="connected-wallet-board__suggestion-token">
+                    @if (tokenIconUrl(suggestion.fromSymbol); as fromIcon) {
+                      <img [src]="fromIcon" [alt]="" width="22" height="22" />
+                    } @else {
+                      <span
+                        class="connected-wallet-board__holding-icon--fallback"
+                        >{{ tokenAvatarFallback(suggestion.fromSymbol) }}</span
+                      >
+                    }
+                    {{ suggestion.fromSymbol }}
+                  </span>
+                  <app-crossing-arrows-icon [size]="16" />
+                  <span class="connected-wallet-board__suggestion-token">
+                    @if (tokenIconUrl(suggestion.toSymbol); as toIcon) {
+                      <img [src]="toIcon" [alt]="" width="22" height="22" />
+                    } @else {
+                      <span
+                        class="connected-wallet-board__holding-icon--fallback"
+                        >{{ tokenAvatarFallback(suggestion.toSymbol) }}</span
+                      >
+                    }
+                    {{ suggestion.toSymbol }}
+                  </span>
+                </div>
 
-              <p class="connected-wallet-board__suggestion-rationale">
-                {{ suggestion.rationale }}
-              </p>
+                <div class="connected-wallet-board__suggestion-meta">
+                  <span class="connected-wallet-board__suggestion-size">{{
+                    suggestion.suggestedSize
+                  }}</span>
+                  <span
+                    class="connected-wallet-board__suggestion-risk"
+                    [attr.data-risk]="suggestion.risk"
+                    >{{ riskLabel(suggestion) }}</span
+                  >
+                </div>
 
-              @if (suggestion.expectedBenefit) {
-                <p class="connected-wallet-board__suggestion-benefit">
-                  {{ suggestion.expectedBenefit }}
+                <p class="connected-wallet-board__suggestion-rationale">
+                  {{ suggestion.rationale }}
                 </p>
-              }
 
-              <button
-                type="button"
-                class="connected-wallet-board__review-btn"
-                [attr.tabindex]="suggestionsOpen ? 0 : -1"
-                (click)="reviewSwap(suggestion)">
-                Review swap
-              </button>
-            </article>
-          }
-        </div>
+                @if (suggestion.expectedBenefit) {
+                  <p class="connected-wallet-board__suggestion-benefit">
+                    {{ suggestion.expectedBenefit }}
+                  </p>
+                }
+
+                <button
+                  type="button"
+                  class="connected-wallet-board__review-btn"
+                  [attr.tabindex]="suggestionsOpen ? 0 : -1"
+                  (click)="reviewSwap(suggestion)">
+                  Review swap
+                </button>
+              </article>
+            }
+          </div>
+        }
       </div>
     </div>
 
     @if (!suggestionsOpen) {
       <p class="connected-wallet-board__sticky-hint">
-        Agent picks for this wallet — review before anything signs
+        @if (suggestionsUnavailable) {
+          Agent picks for this wallet — unavailable until live actions ship
+        } @else {
+          Agent picks for this wallet — review before anything signs
+        }
       </p>
     }
     <button
@@ -294,7 +306,7 @@
           : 'Cross-token swap suggestions'
       }}</span>
       <span class="connected-wallet-board__sticky-count" aria-hidden="true">{{
-        suggestions.length
+        suggestionsUnavailable ? '—' : suggestions.length
       }}</span>
       <span class="connected-wallet-board__sticky-chevron" aria-hidden="true">{{
         suggestionsOpen ? '▾' : '▴'

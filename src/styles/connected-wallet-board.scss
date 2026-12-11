@@ -557,6 +557,13 @@ app-connected-wallet-board {
   text-transform: uppercase;
 }
 
+.connected-wallet-board__suggestions-empty {
+  margin: 0 0 4px;
+  color: var(--secondary-text-color, #9aa0a6);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
 .connected-wallet-board__suggestion-list {
   display: flex;
   flex-direction: column;
