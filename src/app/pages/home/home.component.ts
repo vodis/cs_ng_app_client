@@ -97,8 +97,17 @@ import { createTraceId } from '@core/trace/create-trace-id';
 
 type TokenSelectorSide = 'from' | 'to';
 
-type ComparisonTimeframe = '1H' | '1D' | '1W';
+type ComparisonTimeframe = '1H' | '1D' | '1W' | '1M' | '1Y';
 type MarketChartMode = 'price' | 'relative';
+
+/** Expected lookback in seconds — used for limited-history notes. */
+const COMPARISON_LOOKBACK_SECS: Record<ComparisonTimeframe, number> = {
+  '1H': 3_600,
+  '1D': 86_400,
+  '1W': 604_800,
+  '1M': 2_592_000,
+  '1Y': 31_536_000,
+};
 
 /** Omit placeholder dashes so Confirm swap never shows raw "—". */
 function optionalFiatField(
@@ -235,12 +244,14 @@ export class HomeComponent {
   public comparisonChartSeries: MarketOverviewChartSeries[] = [];
   public comparisonLoading = true;
   public comparisonError = '';
-  public selectedComparisonTimeframe: ComparisonTimeframe = '1H';
+  public selectedComparisonTimeframe: ComparisonTimeframe = '1W';
   public selectedMarketChartMode: MarketChartMode = 'price';
   public readonly comparisonTimeframes: ComparisonTimeframe[] = [
     '1H',
     '1D',
     '1W',
+    '1M',
+    '1Y',
   ];
   /** Temporary display labels until market/product metadata comes from the BFF. */
   public readonly marketMetaMock = {
@@ -3132,21 +3143,32 @@ export class HomeComponent {
   }
 
   private timeframeLabel(timeframe: ComparisonTimeframe): string {
-    if (timeframe === '1H') {
-      return 'the last hour';
+    switch (timeframe) {
+      case '1H':
+        return 'the last hour';
+      case '1D':
+        return 'the last 24 hours';
+      case '1W':
+        return 'the last 7 days';
+      case '1M':
+        return 'the last month';
+      case '1Y':
+        return 'the last year';
     }
-
-    if (timeframe === '1D') {
-      return 'the last 24 hours';
-    }
-
-    return 'the last 7 days';
   }
 
   private formatComparisonTime(
     time: number,
     timeframe: ComparisonTimeframe
   ): string {
+    if (timeframe === '1M' || timeframe === '1Y') {
+      return new Date(time * 1000).toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric',
+        ...(timeframe === '1Y' ? { year: '2-digit' as const } : {}),
+      });
+    }
+
     if (timeframe === '1W') {
       return new Date(time * 1000).toLocaleDateString([], {
         month: 'short',
@@ -3216,6 +3238,32 @@ export class HomeComponent {
     }
 
     return `${this.tokenSymbolLabel(this.fromToken)} and ${this.tokenSymbolLabel(this.toToken)} are normalized to 0% at the start of the selected timeframe`;
+  }
+
+  /** Shown when the series covers much less than the selected window. */
+  public comparisonHistoryLimitedNote(): string | null {
+    if (this.comparisonLoading || this.comparisonError || !this.comparison) {
+      return null;
+    }
+
+    const missingHistory =
+      !this.comparison.baseToken.historyAvailable ||
+      !this.comparison.quoteToken.historyAvailable;
+    const points = this.comparisonChartSeries.flatMap(series => series.points);
+    if (points.length < 2) {
+      return missingHistory
+        ? 'Limited history for this range — showing available data.'
+        : null;
+    }
+
+    const times = points.map(point => point.time);
+    const spanSecs = Math.max(...times) - Math.min(...times);
+    const expected = COMPARISON_LOOKBACK_SECS[this.selectedComparisonTimeframe];
+    if (missingHistory || spanSecs < expected * 0.7) {
+      return 'Limited history for this range — showing available data.';
+    }
+
+    return null;
   }
 
   private isQuoteRecord(value: unknown): value is Record<string, unknown> {

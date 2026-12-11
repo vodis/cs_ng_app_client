@@ -12,6 +12,7 @@ detailed and task-specific guidance belongs here.
 | [Development](development.md)                              | Local setup, branch workflow, implementation standards, testing, and change management          |
 | [Branding](branding.md)                                    | Visual tokens, typography, spacing, responsive layout, and shell UI constraints                 |
 | [Exchange page](exchange-page.md)                          | Token Exchange structure, data sources, styling boundaries, responsive behavior, and E2E checks |
+| [Market comparison timeframes (BFF)](market-comparison-timeframes-bff.md) | Host `1M`/`1Y` requests vs NestJS comparison DTO follow-up |
 | [Dialog inventory](dialog-inventory.md)                    | Host overlay/dialog audit: side-slide usage, ticket targets, and remaining follow-ups           |
 | [Client RPC settings](client-rpc-settings.md)              | Browser-only RPC prefs, health probes, fallback rules, and BFF boundary                         |
 | [Wallet MFE contracts](../src/app/mfe-contracts/README.md) | Host-side runtime interfaces and compatibility expectations for `cs_mfe-wallets`                |

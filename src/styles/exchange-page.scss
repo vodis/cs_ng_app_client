@@ -181,13 +181,10 @@
     gap: 8px;
   }
 
-  // Visual ~34px (~23% under 44px); ::after keeps ~44px tap target.
+  // Compact hit area with ::after expanding the tap target (~44px).
   .marketHead .swap-market-toggle,
   .marketHead .range button {
     position: relative;
-    width: 34px;
-    min-width: 34px;
-    height: 34px;
 
     &::after {
       position: absolute;
@@ -845,14 +842,15 @@
 
   .marketHead .range {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 
     button {
       display: inline-flex;
-      width: 34px;
-      min-width: 34px;
-      height: 34px;
+      width: 2rem;
+      min-width: 2rem;
+      height: 2rem;
       box-sizing: border-box;
       align-items: center;
       justify-content: center;
@@ -862,7 +860,7 @@
       margin: 0;
       background: #0e1416;
       color: #fff;
-      font-size: 12px;
+      font-size: 11px;
       line-height: 1;
     }
 
@@ -1062,6 +1060,13 @@
       color: rgb(255 255 255 / 72%);
       font-size: 14px;
       place-items: center;
+    }
+
+    &__limited {
+      margin: 0.5rem 0 0;
+      color: #8b9194;
+      font-size: 12px;
+      line-height: 1.35;
     }
   }
 
@@ -1622,28 +1627,31 @@
     .marketHead__trailing {
       display: inline-flex;
       max-width: 100%;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: flex-end;
-      gap: 8px;
+      gap: 6px;
       grid-column: 2;
       grid-row: 1;
     }
 
-    .marketHead .swap-market-toggle,
-    .marketHead .range button {
-      width: 34px;
-      min-width: 34px;
-      height: 34px;
+    .marketHead .swap-market-toggle {
+      width: 2rem;
+      min-width: 2rem;
+      height: 2rem;
     }
 
     .marketHead .range {
-      align-items: center;
-      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 4px;
     }
 
     .marketHead .range button {
-      font-size: 12px;
+      width: 1.85rem;
+      min-width: 1.85rem;
+      height: 1.85rem;
+      font-size: 10px;
     }
 
     .marketPanel,
@@ -1957,18 +1965,24 @@
   }
 
   .exchange-page .marketHead__trailing {
-    gap: 8px;
+    gap: 6px;
   }
 
   .exchange-page .marketHead .range {
-    gap: 8px;
+    gap: 4px;
   }
 
-  .exchange-page .marketHead .swap-market-toggle,
+  .exchange-page .marketHead .swap-market-toggle {
+    width: 1.85rem;
+    min-width: 1.85rem;
+    height: 1.85rem;
+  }
+
   .exchange-page .marketHead .range button {
-    width: 34px;
-    min-width: 34px;
-    height: 34px;
+    width: 1.7rem;
+    min-width: 1.7rem;
+    height: 1.7rem;
+    font-size: 10px;
   }
 }
 
