@@ -10,6 +10,8 @@
 @use './styles/profile-page';
 @use './styles/portfolio-page';
 @use './styles/add-funds-panel';
+// Keep alongside `@use './styles/token-select-panel'` when rebasing with that PR.
+@use './styles/connected-wallet-board';
 @use './styles/header-menu-button';
 @use './styles/sidebar-rail';
 @use './styles/bots-page';
