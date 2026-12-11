@@ -61,7 +61,7 @@ const NETWORK_LABELS: Record<string, string> = {
   avax: 'Avalanche',
   cardano: 'Cardano',
   ltc: 'Litecoin',
-  xlayer: 'XLayer',
+  xlayer: 'X Layer',
   monad: 'Monad',
   bch: 'Bitcoin Cash',
   adi: 'ADI',
@@ -71,6 +71,15 @@ const NETWORK_LABELS: Record<string, string> = {
   aleo: 'Aleo',
   stellar: 'Stellar',
   aptos: 'Aptos',
+  abs: 'Abstract',
+  hood: 'Robinhood Chain',
+  hlevm: 'HyperEVM',
+  hypercore: 'Hyperliquid',
+  fogo: 'Fogo',
+  movement: 'Movement',
+  qtc: 'Qitcoin',
+  prl: 'Parallel',
+  miden: 'Miden',
 };
 
 export function networkLabel(blockchain: string | undefined): string {

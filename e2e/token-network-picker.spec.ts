@@ -122,14 +122,17 @@ for (const width of [390, 1280]) {
     await expect(page.locator('.swapRow.first')).toContainText('Balance:');
     await page.locator('.swapRow.first .select').click();
     const picker = page.locator('app-token-select-panel');
-    const eth = picker.getByRole('button', { name: /^ETH / });
+    const eth = picker.getByRole('button', { name: /Ethereum/ }).first();
     await expect(eth).toHaveCount(1);
     await expect(
       eth.locator('.token-select-panel__wallet-balance strong')
     ).toHaveText('2');
     await eth.click();
-    await expect(picker).toContainText('ETH_NEAR');
-    await expect(picker).toContainText('ETH_Ethereum');
+    await expect(picker).toContainText('Choose network');
+    await expect(picker).toContainText('NEAR');
+    await expect(picker).toContainText('Ethereum');
+    await expect(picker).not.toContainText('ETH_NEAR');
+    await expect(picker).not.toContainText('ETH_Ethereum');
     await expect(
       picker.getByRole('button', { name: /alice.near/ })
     ).toContainText('1');
@@ -140,10 +143,10 @@ for (const width of [390, 1280]) {
     await expect(page.locator('.swapRow.first')).toContainText('ETH');
     await expect.poll(() => primaryCalls).toBe(1);
     await page.locator('.swapRow:not(.first) .select').click();
-    await picker.getByRole('button', { name: /^ETH / }).click();
-    await expect(picker).toContainText('ETH_NEAR');
-    await expect(picker).not.toContainText('ETH_Ethereum');
-    await picker.getByRole('button', { name: /ETH_NEAR/ }).click();
+    await picker.getByRole('button', { name: /Ethereum/ }).first().click();
+    await expect(picker).toContainText('NEAR');
+    await expect(picker).not.toContainText('ETH_NEAR');
+    await picker.getByRole('button', { name: /NEAR/ }).click();
     expect(primaryCalls).toBe(1);
   });
 }
