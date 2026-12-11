@@ -81,14 +81,23 @@ describe('SidebarComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('exposes icon rail destinations including portfolio', () => {
+  it('exposes icon rail destinations without portfolio', () => {
     expect(component.menuItems.map(item => item.fallback)).toEqual([
       'Profile',
       'Trade',
       'Transactions',
-      'Portfolio',
     ]);
-    expect(component.menuItems.map(item => item.url)).toContain('/portfolio');
+    expect(component.menuItems.map(item => item.url)).not.toContain(
+      '/portfolio'
+    );
+  });
+
+  it('wires Settings to /settings instead of a disabled stub', () => {
+    const settings = fixture.nativeElement.querySelector(
+      '.sidebar__actions a[aria-label="Settings"]'
+    ) as HTMLAnchorElement | null;
+    expect(settings?.getAttribute('href')).toBe('/en/settings');
+    expect(settings?.hasAttribute('disabled')).toBeFalse();
   });
 
   it('renders real nav links in the initial DOM before the reveal', () => {
@@ -96,7 +105,7 @@ describe('SidebarComponent', () => {
     expect(fixture.nativeElement.querySelector('.sidebar__nav')).not.toBeNull();
     expect(
       fixture.nativeElement.querySelectorAll('.sidebar__nav a[href]').length
-    ).toBe(4);
+    ).toBe(3);
     expect(
       fixture.nativeElement.querySelector('.sidebar__logo[href]')
     ).not.toBeNull();

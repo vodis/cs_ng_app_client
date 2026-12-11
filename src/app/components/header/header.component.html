@@ -33,16 +33,16 @@
       <a
         class="header__account-link"
         [class.header__account-link--icon]="!!session || isMobileView"
-        [routerLink]="localizedRouting.path(session ? '/portfolio' : '/login')"
+        [routerLink]="localizedRouting.path(session ? '/settings' : '/login')"
         routerLinkActive="_active"
         [attr.aria-label]="
           session
-            ? ('Texts.header-portfolio' | csTranslate: 'Portfolio')
+            ? ('Texts.header-settings' | csTranslate: 'Settings')
             : ('Texts.header-sign-in' | csTranslate: 'Sign in')
         "
         [attr.title]="
           session
-            ? ('Texts.header-portfolio' | csTranslate: 'Portfolio')
+            ? ('Texts.header-settings' | csTranslate: 'Settings')
             : ('Texts.header-sign-in' | csTranslate: 'Sign in')
         ">
         @if (session || isMobileView) {

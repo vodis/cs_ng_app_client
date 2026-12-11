@@ -1,5 +1,6 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
+import { redirectPortfolioToSettings } from '@core/routing/portfolio-to-settings.redirect';
 import {
   localeRouteGuard,
   preferredLocalePath,
@@ -18,7 +19,13 @@ const localizedRoutes: Routes = [
       import('./pages/auth/auth.module').then(m => m.AuthModule),
   },
   {
+    path: 'settings',
+    loadChildren: () =>
+      import('./pages/portfolio/portfolio.module').then(m => m.PortfolioModule),
+  },
+  {
     path: 'portfolio',
+    canActivate: [redirectPortfolioToSettings],
     loadChildren: () =>
       import('./pages/portfolio/portfolio.module').then(m => m.PortfolioModule),
   },
@@ -68,9 +75,14 @@ const routes: Routes = [
     redirectTo: () => preferredLocalePath('/transactions'),
   },
   {
+    path: 'settings',
+    pathMatch: 'full',
+    redirectTo: () => preferredLocalePath('/settings'),
+  },
+  {
     path: 'portfolio',
     pathMatch: 'full',
-    redirectTo: () => preferredLocalePath('/portfolio'),
+    redirectTo: () => preferredLocalePath('/settings'),
   },
   {
     path: 'proposals',
