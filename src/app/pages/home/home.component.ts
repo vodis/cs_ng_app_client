@@ -86,6 +86,7 @@ import {
   destinationMemoError,
   walletBlockchain,
 } from '@shared/utils/network.utils';
+import { simulationRecipientForBlockchain } from '@shared/utils/simulation-recipient.utils';
 import {
   ActiveWalletFacade,
   type ActiveWalletState,
@@ -598,6 +599,8 @@ export class HomeComponent {
       this.activeWallet.canRequestSwap &&
       preview &&
       input &&
+      !this.needsCrossNetworkRecipientStep() &&
+      !this.recipientValidationError() &&
       /^\d+$/.test(preview.amountOutAtomic) &&
       !/^0+$/.test(preview.amountOutAtomic) &&
       Date.parse(preview.expiresAt) > Date.now() &&
@@ -650,7 +653,8 @@ export class HomeComponent {
       destination: this.reviewToken(this.toToken),
       amount,
       account: this.walletAddress,
-      recipient: this.effectiveRecipient(),
+      // Preview/dry path only — executable review uses effectiveRecipient().
+      recipient: this.dryQuoteRecipient(),
       ...(this.destinationMemo
         ? { destinationMemo: this.destinationMemo }
         : {}),
@@ -1739,7 +1743,9 @@ export class HomeComponent {
     )
       return undefined;
 
-    if (this.activeWallet.wallet && this.recipientValidationError())
+    // Dry quotes may use a simulation placeholder; real recipient stays optional
+    // until Review / prepare (dry: false).
+    if (this.activeWallet.wallet && this.dryQuoteRecipientBlocker())
       return undefined;
 
     const amount = this.requestedAmount();
@@ -2371,7 +2377,14 @@ export class HomeComponent {
   private beginSwapReview(amount: string): void {
     const preview = this.quotePreview;
     const network = this.balanceNetwork();
-    if (!preview || !network || this.fundingSourceError()) {
+    // Executable path must never inherit a dry-quote simulation placeholder.
+    if (
+      !preview ||
+      !network ||
+      this.fundingSourceError() ||
+      this.needsCrossNetworkRecipientStep() ||
+      this.recipientValidationError()
+    ) {
       return;
     }
 
@@ -2724,6 +2737,51 @@ export class HomeComponent {
     return (
       this.isForeignDestination() ? this.recipientAddress : this.walletAddress
     ).trim();
+  }
+
+  /**
+   * Recipient used only for dry quote previews. Prefers the user's real
+   * address; otherwise a chain-valid simulation placeholder. Never writes the
+   * placeholder into `recipientAddress` or other persisted state.
+   */
+  private dryQuoteRecipient(): string {
+    if (!this.isForeignDestination()) {
+      return this.walletAddress.trim();
+    }
+    const real = this.recipientAddress.trim();
+    if (real) {
+      return real;
+    }
+    return (
+      simulationRecipientForBlockchain(this.toToken.blockchain)?.trim() ?? ''
+    );
+  }
+
+  /** Blocks dry preview when no real or simulation recipient can be used. */
+  private dryQuoteRecipientBlocker(): string {
+    const dryRecipient = this.dryQuoteRecipient();
+    const memoError = destinationMemoError(
+      this.toToken.blockchain,
+      this.destinationMemo,
+      dryRecipient
+    );
+    if (memoError) {
+      return memoError;
+    }
+    if (!this.isForeignDestination()) {
+      return '';
+    }
+    if (!this.crossNetworkRecipientIntentSignEnabled) {
+      return 'Cross-network recipients are not available until the backend and wallet execution contracts are enabled.';
+    }
+    const real = this.recipientAddress.trim();
+    if (real) {
+      return recipientAddressError(this.toToken.blockchain, real);
+    }
+    if (simulationRecipientForBlockchain(this.toToken.blockchain)) {
+      return '';
+    }
+    return recipientAddressError(this.toToken.blockchain, '');
   }
 
   private recipientValidationError(): string {
