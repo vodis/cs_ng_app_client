@@ -82,12 +82,6 @@ const EIP155_TO_BLOCKCHAIN: Record<string, string> = {
   '36900': 'adi',
 };
 
-/**
- * EVM ids that should show the ETH diamond when they have no dedicated logo.
- * Keep narrow — prefer an explicit NETWORK_ICON_URLS entry instead.
- */
-const EVM_FALLBACK_CHAINS = new Set(['eth']);
-
 /** Every host-known blockchain key that must resolve to a logo URL. */
 export const NETWORKS_WITH_ICONS: readonly string[] = Object.freeze(
   Object.keys(NETWORK_ICON_URLS).filter(key => key !== 'ethereum' && key !== 'matic')
@@ -100,15 +94,9 @@ export function networkIconUrl(
   if (!key) {
     return '';
   }
-  const direct = NETWORK_ICON_URLS[key];
-  if (direct) {
-    return direct;
-  }
-  // Unknown EVM-family ids still get a chain mark instead of a letter.
-  if (EVM_FALLBACK_CHAINS.has(key) || key.startsWith('eip155')) {
-    return EXCHANGE_TOKEN_ICON_URLS['ETH'];
-  }
-  return '';
+  // Only mapped networks get a brand mark — unknown EVM stays neutral
+  // (letter initial), never the Ethereum diamond.
+  return NETWORK_ICON_URLS[key] ?? '';
 }
 
 export function normalizeBlockchainKey(
@@ -124,7 +112,7 @@ export function normalizeBlockchainKey(
   if (raw.includes(':')) {
     const [ns, reference] = raw.split(':');
     if (ns === 'eip155') {
-      return EIP155_TO_BLOCKCHAIN[reference] || 'eth';
+      return EIP155_TO_BLOCKCHAIN[reference] || `eip155:${reference}`;
     }
     if (ns === 'near') {
       return 'near';

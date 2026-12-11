@@ -97,87 +97,85 @@
           </p>
         }
 
-        @if (walletTokensLoading && showWalletTokens) {
-          <ul
-            class="token-select-panel__list"
-            aria-label="Loading networks"
-            aria-busy="true">
-            @for (skeleton of [1, 2, 3]; track skeleton) {
-              <li class="token-select-panel__skeleton" aria-hidden="true"></li>
-            }
-          </ul>
-        } @else {
-          <ul class="token-select-panel__list" aria-label="Token networks">
-            @for (token of networkTokens(group); track token.assetId) {
-              <li>
-                @if (fundingSelection && showWalletTokens) {
-                  <div class="token-select-panel__network-head">
-                    <span
-                      class="token-select-panel__network-icon"
-                      [attr.data-network-initial]="networkInitial(token)"
-                      aria-hidden="true">
-                      @if (networkIcon(token); as netIcon) {
-                        <img
-                          [src]="netIcon"
-                          alt=""
-                          (error)="onNetworkIconError($event)" />
-                      } @else {
-                        {{ networkInitial(token) }}
-                      }
-                    </span>
-                    <div class="token-select-panel__network-copy">
-                      <strong>{{ networkName(token) }}</strong>
-                      <span class="token-select-panel__asset-on-network">
+        <ul
+          class="token-select-panel__list"
+          aria-label="Token networks"
+          [attr.aria-busy]="walletTokensLoading && showWalletTokens">
+          @for (token of networkTokens(group); track token.assetId) {
+            <li>
+              @if (fundingSelection && showWalletTokens) {
+                <div class="token-select-panel__network-head">
+                  <span
+                    class="token-select-panel__network-icon"
+                    [attr.data-network-initial]="networkInitial(token)"
+                    aria-hidden="true">
+                    @if (networkIcon(token); as netIcon) {
+                      <img
+                        [src]="netIcon"
+                        alt=""
+                        (error)="onNetworkIconError($event)" />
+                    } @else {
+                      {{ networkInitial(token) }}
+                    }
+                  </span>
+                  <div class="token-select-panel__network-copy">
+                    <strong>{{ networkName(token) }}</strong>
+                    <span class="token-select-panel__asset-on-network">
+                      <span
+                        class="token-select-panel__icon token-select-panel__icon--sm"
+                        [style.backgroundColor]="token.color">
+                        @if (resolveTokenIcon(token); as icon) {
+                          <img [src]="icon" alt="" />
+                        } @else {
+                          {{ avatarFallback(token) }}
+                        }
                         <span
-                          class="token-select-panel__icon token-select-panel__icon--sm"
-                          [style.backgroundColor]="token.color">
-                          @if (resolveTokenIcon(token); as icon) {
-                            <img [src]="icon" alt="" />
+                          class="token-select-panel__net-badge"
+                          [attr.data-network-initial]="networkInitial(token)">
+                          @if (networkIcon(token); as netIcon) {
+                            <img
+                              [src]="netIcon"
+                              alt=""
+                              (error)="onNetworkIconError($event)" />
                           } @else {
-                            {{ avatarFallback(token) }}
+                            {{ networkInitial(token) }}
                           }
-                          <span
-                            class="token-select-panel__net-badge"
-                            [attr.data-network-initial]="networkInitial(token)">
-                            @if (networkIcon(token); as netIcon) {
-                              <img
-                                [src]="netIcon"
-                                alt=""
-                                (error)="onNetworkIconError($event)" />
-                            } @else {
-                              {{ networkInitial(token) }}
-                            }
-                          </span>
                         </span>
-                        {{ assetSymbol(token) }}
                       </span>
-                    </div>
+                      {{ assetSymbol(token) }}
+                    </span>
                   </div>
-                  @if (contractLabel(token); as contract) {
-                    <div class="token-select-panel__contract">
-                      <span [title]="token.contractAddress">{{
-                        contract
-                      }}</span>
-                      <button
-                        type="button"
+                </div>
+                @if (contractLabel(token); as contract) {
+                  <div class="token-select-panel__contract">
+                    <span [title]="token.contractAddress">{{ contract }}</span>
+                    <button
+                      type="button"
+                      class="token-select-panel__icon-action"
+                      aria-label="Copy contract address"
+                      (click)="copyContract(token, $event)">
+                      <mat-icon>content_copy</mat-icon>
+                    </button>
+                    @if (explorerUrl(token); as explorer) {
+                      <a
                         class="token-select-panel__icon-action"
-                        aria-label="Copy contract address"
-                        (click)="copyContract(token, $event)">
-                        <mat-icon>content_copy</mat-icon>
-                      </button>
-                      @if (explorerUrl(token); as explorer) {
-                        <a
-                          class="token-select-panel__icon-action"
-                          [href]="explorer"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label="Open in explorer"
-                          (click)="$event.stopPropagation()">
-                          <mat-icon>open_in_new</mat-icon>
-                        </a>
-                      }
-                    </div>
-                  }
+                        [href]="explorer"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Open in explorer">
+                        <mat-icon>open_in_new</mat-icon>
+                      </a>
+                    }
+                  </div>
+                }
+                @if (walletTokensLoading) {
+                  <p
+                    class="token-select-panel__section-status"
+                    role="status"
+                    aria-live="polite">
+                    Loading balances…
+                  </p>
+                } @else {
                   @for (
                     holding of holdingsFor([token]);
                     track holding.wallet.id
@@ -238,7 +236,9 @@
                       }
                     </p>
                   }
-                } @else {
+                }
+              } @else {
+                <div class="token-select-panel__network-row">
                   <button
                     type="button"
                     class="token-select-panel__item token-select-panel__item--network"
@@ -288,45 +288,28 @@
                         </span>
                         {{ assetSymbol(token) }}
                       </span>
-                      @if (contractLabel(token); as contract) {
-                        <span class="token-select-panel__contract-inline">
-                          <span [title]="token.contractAddress">{{
-                            contract
-                          }}</span>
-                          <button
-                            type="button"
-                            class="token-select-panel__icon-action"
-                            aria-label="Copy contract address"
-                            (click)="copyContract(token, $event)">
-                            <mat-icon>content_copy</mat-icon>
-                          </button>
-                          @if (explorerUrl(token); as explorer) {
-                            <a
-                              class="token-select-panel__icon-action"
-                              [href]="explorer"
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label="Open in explorer"
-                              (click)="$event.stopPropagation()">
-                              <mat-icon>open_in_new</mat-icon>
-                            </a>
-                          }
-                        </span>
-                      }
                     </span>
                     @if (showWalletTokens) {
-                      @let summary = balanceSummary([token]);
-                      <span class="token-select-panel__wallet-balance">
-                        <strong>{{ summary.label }}</strong>
-                        @if (fiatLabel(token, summary.label); as fiat) {
-                          <span>{{ fiat }}</span>
-                        }
-                        @if (summary.incomplete) {
-                          <span
-                            class="token-select-panel__badge"
-                            title="Last known balance — data may be stale or incomplete"
-                            >Incomplete</span
+                      <span
+                        class="token-select-panel__wallet-balance"
+                        [attr.aria-busy]="walletTokensLoading">
+                        @if (walletTokensLoading) {
+                          <strong class="token-select-panel__balance-loading"
+                            >…</strong
                           >
+                        } @else {
+                          @let summary = balanceSummary([token]);
+                          <strong>{{ summary.label }}</strong>
+                          @if (fiatLabel(token, summary.label); as fiat) {
+                            <span>{{ fiat }}</span>
+                          }
+                          @if (summary.incomplete) {
+                            <span
+                              class="token-select-panel__badge"
+                              title="Last known balance — data may be stale or incomplete"
+                              >Incomplete</span
+                            >
+                          }
                         }
                       </span>
                     }
@@ -338,11 +321,35 @@
                       >
                     }
                   </button>
-                }
-              </li>
-            }
-          </ul>
-        }
+                  @if (contractLabel(token); as contract) {
+                    <div class="token-select-panel__contract">
+                      <span [title]="token.contractAddress">{{
+                        contract
+                      }}</span>
+                      <button
+                        type="button"
+                        class="token-select-panel__icon-action"
+                        aria-label="Copy contract address"
+                        (click)="copyContract(token, $event)">
+                        <mat-icon>content_copy</mat-icon>
+                      </button>
+                      @if (explorerUrl(token); as explorer) {
+                        <a
+                          class="token-select-panel__icon-action"
+                          [href]="explorer"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="Open in explorer">
+                          <mat-icon>open_in_new</mat-icon>
+                        </a>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </li>
+          }
+        </ul>
       } @else {
         <label class="token-select-panel__search">
           <span class="token-select-panel__search-label"
@@ -387,15 +394,23 @@
                   ></span
                 >
                 @if (showWalletTokens) {
-                  @let summary = balanceSummary(group.tokens);
-                  <span class="token-select-panel__wallet-balance"
-                    ><strong>{{ summary.label }}</strong>
-                    @if (summary.incomplete) {
-                      <span
-                        class="token-select-panel__badge"
-                        title="Last known balance — data may be stale or incomplete"
-                        >Incomplete</span
+                  <span
+                    class="token-select-panel__wallet-balance"
+                    [attr.aria-busy]="walletTokensLoading">
+                    @if (walletTokensLoading) {
+                      <strong class="token-select-panel__balance-loading"
+                        >…</strong
                       >
+                    } @else {
+                      @let summary = balanceSummary(group.tokens);
+                      <strong>{{ summary.label }}</strong>
+                      @if (summary.incomplete) {
+                        <span
+                          class="token-select-panel__badge"
+                          title="Last known balance — data may be stale or incomplete"
+                          >Incomplete</span
+                        >
+                      }
                     }
                   </span>
                 }

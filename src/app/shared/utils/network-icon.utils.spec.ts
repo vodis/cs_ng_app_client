@@ -96,4 +96,13 @@ describe('networkIconUrl', () => {
     expect(networkIconUrl('')).toBe('');
     expect(networkIconUrl(undefined)).toBe('');
   });
+
+  it('uses a neutral fallback for unknown EVM chains instead of Ethereum', () => {
+    expect(normalizeBlockchainKey('eip155:11155111')).toBe('eip155:11155111');
+    expect(networkIconUrl('eip155:11155111')).toBe('');
+    expect(networkIconUrl('eip155:999999')).toBe('');
+    // Known Ethereum still resolves to the ETH mark.
+    expect(networkIconUrl('eip155:1')).toContain('1027.png');
+    expect(networkIconUrl('eth')).toContain('1027.png');
+  });
 });

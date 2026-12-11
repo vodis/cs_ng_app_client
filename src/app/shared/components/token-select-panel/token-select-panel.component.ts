@@ -262,23 +262,8 @@ export class TokenSelectPanelComponent implements OnChanges {
   }
 
   public networkIcon(token: ExchangeToken): string {
-    const chain = String(token.blockchain || '')
-      .trim()
-      .toLowerCase();
-    const symbol = this.assetSymbol(token).toLowerCase();
-    const brandMatch =
-      !!chain &&
-      !!symbol &&
-      (chain === symbol || chain === token.symbol.toLowerCase());
-
-    // Brand L1s (ADI): reuse the asset mark already shown in the header.
-    if (brandMatch) {
-      const assetIcon = this.resolveTokenIcon(token);
-      if (assetIcon && !this.failedNetworkIcons.has(assetIcon)) {
-        return assetIcon;
-      }
-    }
-
+    // Chain mark comes only from the normalized network map — never reuse the
+    // asset icon, which would mis-brand unrecognized or same-ticker chains.
     const fromChain = networkIconUrl(token.blockchain);
     if (fromChain && !this.failedNetworkIcons.has(fromChain)) {
       return fromChain;
