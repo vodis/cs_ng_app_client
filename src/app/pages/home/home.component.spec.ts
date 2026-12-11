@@ -556,13 +556,8 @@ describe('HomeComponent market overview', () => {
   });
 
   it('requests comparison data with backend-supported symbols and timeframes', () => {
-    expect(component.comparisonTimeframes).toEqual([
-      '1H',
-      '1D',
-      '1W',
-      '1M',
-      '1Y',
-    ]);
+    // 1M/1Y stay gated until the BFF comparison endpoint accepts them.
+    expect(component.comparisonTimeframes).toEqual(['1H', '1D', '1W']);
     expect(component.selectedComparisonTimeframe).toBe('1W');
 
     const initialRequest = expectComparisonRequest({
@@ -589,6 +584,45 @@ describe('HomeComponent market overview', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.chart__empty')).toBeNull();
     expect(compiled.querySelector('app-market-overview-chart')).toBeTruthy();
+  });
+
+  it('aligns chart baselines when one token starts later and warns about limited history', () => {
+    const early = 1_700_000_000;
+    const late = early + 86_400;
+    const end = early + 604_800;
+    expectComparisonRequest({
+      base: 'USDC',
+      quote: 'NEAR',
+      timeframe: '1W',
+    }).flush({
+      ...comparisonResponse('USDC', 'NEAR', '1W'),
+      series: [
+        {
+          symbol: 'USDC',
+          points: [
+            { time: early, value: 100 },
+            { time: late, value: 110 },
+            { time: end, value: 120 },
+          ],
+        },
+        {
+          symbol: 'NEAR',
+          points: [
+            { time: late, value: 200 },
+            { time: end, value: 220 },
+          ],
+        },
+      ],
+    });
+
+    const starts = component.comparisonChartSeries.map(
+      series => series.points[0]?.time
+    );
+    expect(starts[0]).toBe(late);
+    expect(starts[1]).toBe(late);
+    expect(component.comparisonHistoryLimitedNote()).toContain(
+      'Limited history'
+    );
   });
 
   it('labels chart series from the selected tokens even when API symbols are ambiguous', () => {
