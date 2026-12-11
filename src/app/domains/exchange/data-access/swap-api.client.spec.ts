@@ -11,6 +11,7 @@ import {
 } from '@angular/core/testing';
 import { environment } from '../../../../environments/environment';
 import { AuthProviderService } from '@core/auth/auth-provider.service';
+import { simulationRecipientForBlockchain } from '@shared/utils/simulation-recipient.utils';
 import { SwapApiClient } from './swap-api.client';
 
 describe('SwapApiClient', () => {
@@ -88,6 +89,57 @@ describe('SwapApiClient', () => {
       })
     );
     pending.flush({ data: { amountOut: '900000' }, error: null });
+  });
+
+  it('sends BFF-valid TON and Quantus simulation recipients on dry quotes', () => {
+    const tonRecipient = simulationRecipientForBlockchain('ton');
+    const qtcRecipient = simulationRecipientForBlockchain('qtc');
+    expect(tonRecipient).toBe('EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c');
+    expect(qtcRecipient).toBe(
+      'qzmTAz3UUw1WGUuVh8nbFmPwcftomduwy6twq6NDR6y9qqtEs'
+    );
+
+    client
+      .requestQuotePreview({
+        ...request,
+        dry: true,
+        destinationAsset: 'nep141:ton.omft.near',
+        recipient: tonRecipient ?? '',
+      })
+      .subscribe();
+    const tonQuote = httpMock.expectOne(
+      `${environment.apiUrl}/api/v1/quotes/one-click`
+    );
+    expect(tonQuote.request.body).toEqual(
+      jasmine.objectContaining({
+        destinationAsset: 'nep141:ton.omft.near',
+        recipient: tonRecipient,
+        recipientType: 'DESTINATION_CHAIN',
+        dry: true,
+      })
+    );
+    tonQuote.flush({ data: { amountOut: '900000' }, error: null });
+
+    client
+      .requestQuotePreview({
+        ...request,
+        dry: true,
+        destinationAsset: 'nep141:qtc.omft.near',
+        recipient: qtcRecipient ?? '',
+      })
+      .subscribe();
+    const qtcQuote = httpMock.expectOne(
+      `${environment.apiUrl}/api/v1/quotes/one-click`
+    );
+    expect(qtcQuote.request.body).toEqual(
+      jasmine.objectContaining({
+        destinationAsset: 'nep141:qtc.omft.near',
+        recipient: qtcRecipient,
+        recipientType: 'DESTINATION_CHAIN',
+        dry: true,
+      })
+    );
+    qtcQuote.flush({ data: { amountOut: '900000' }, error: null });
   });
 
   it('passes confidential balance custody through preview and prepare', () => {
