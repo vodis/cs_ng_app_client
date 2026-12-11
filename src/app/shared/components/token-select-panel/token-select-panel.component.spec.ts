@@ -44,7 +44,8 @@ describe('TokenSelectPanelComponent', () => {
     fixture.detectChanges();
     expect(emit).not.toHaveBeenCalled();
     expect(buttons().length).toBe(2);
-    expect(buttons()[1].textContent).toContain('ETH_NEAR');
+    expect(buttons()[1].textContent).toContain('NEAR');
+    expect(buttons()[1].textContent).not.toContain('ETH_NEAR');
     expect(buttons()[1].textContent).toContain('eth.near');
     buttons()[1].click();
     expect(emit).toHaveBeenCalledOnceWith(nearEth);
@@ -56,7 +57,8 @@ describe('TokenSelectPanelComponent', () => {
     buttons()[0].click();
     fixture.detectChanges();
     expect(emit).not.toHaveBeenCalled();
-    expect(element.textContent).toContain('Select ETH network');
+    expect(element.textContent).toContain('Choose network');
+    expect(element.textContent).toContain('Ethereum');
     buttons()[0].click();
     expect(emit).toHaveBeenCalledOnceWith(eth);
   });
@@ -87,7 +89,8 @@ describe('TokenSelectPanelComponent', () => {
     buttons()[0].click();
     fixture.detectChanges();
     expect(buttons().length).toBe(1);
-    expect(buttons()[0].textContent).toContain('ETH_NEAR');
+    expect(buttons()[0].textContent).toContain('NEAR');
+    expect(buttons()[0].textContent).not.toContain('ETH_NEAR');
   });
   it('scopes incomplete totals and emits the explicitly chosen funding wallet', () => {
     const usdc = { ...nearEth, assetId: 'usdc.near', symbol: 'USDC' };
@@ -124,7 +127,8 @@ describe('TokenSelectPanelComponent', () => {
     fixture.detectChanges();
     expect(buttons()[0].textContent).toContain('1');
     expect(buttons()[0].textContent).not.toContain('Incomplete / last known');
-    expect(buttons()[1].textContent).toContain('Incomplete / last known');
+    expect(buttons()[1].textContent).toContain('Incomplete');
+    expect(buttons()[1].textContent).not.toContain('INCOMPLETE / LAST KNOWN');
     buttons()[0].click();
     fixture.detectChanges();
     expect(element.textContent).toContain('No compatible linked wallet');
@@ -205,9 +209,56 @@ describe('TokenSelectPanelComponent', () => {
     );
     const retry = spyOn(component.retryRequested, 'emit');
     Array.from(element.querySelectorAll('button'))
-      .find(button => button.textContent?.includes('Refresh balances'))
+      .find(button => button.textContent?.trim() === 'Refresh')
       ?.click();
     expect(retry).toHaveBeenCalled();
+  });
+
+  it('shows asset header and human network names without internal ids', () => {
+    buttons()[0].click();
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Choose network');
+    expect(element.textContent).toContain('Ethereum');
+    expect(element.textContent).toContain('NEAR');
+    expect(element.textContent).not.toContain('ETH_NEAR');
+    expect(element.textContent).not.toContain('ETH_Ethereum');
+    expect(
+      element.querySelector('.token-select-panel__asset')?.textContent
+    ).toContain('ETH');
+  });
+
+  it('uses the asset icon for brand chains like ADI instead of a letter', () => {
+    const adiIcon = 'https://cdn.example/adi.png';
+    const adi: ExchangeToken = {
+      symbol: 'ADI',
+      displaySymbol: 'ADI',
+      name: 'ADI',
+      assetId: 'adi',
+      color: '#3366ff',
+      blockchain: 'adi',
+      sourceNetwork: 'eip155:36900',
+      icon: adiIcon,
+    };
+    const adiOnEth: ExchangeToken = {
+      ...adi,
+      assetId: 'adi-eth',
+      blockchain: 'eth',
+      sourceNetwork: 'eip155:1',
+    };
+    component.tokens = [adi, adiOnEth];
+    fixture.detectChanges();
+    buttons()[0].click();
+    fixture.detectChanges();
+    expect(component.networkIcon(adi)).toBe(adiIcon);
+    expect(component.networkIcon(adiOnEth)).toContain('1027.png');
+    const networkIcons = element.querySelectorAll(
+      '.token-select-panel__network-icon img'
+    );
+    expect(
+      Array.from(networkIcons).some(
+        img => (img as HTMLImageElement).getAttribute('src') === adiIcon
+      )
+    ).toBeTrue();
   });
   it('resets the network step on close and reports empty search/loading/error states', () => {
     component.openGroup(component.groups[0]);
