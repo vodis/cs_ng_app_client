@@ -1727,7 +1727,7 @@ export class HomeComponent {
     to.value = quoted ? this.toAmountFormatted() : '';
   }
 
-  private refreshSwapQuotePreview(): void {
+  private refreshSwapQuotePreview(force = false): void {
     this.maxRequestVersion++;
     this.cancelPendingReview();
     const input = this.buildQuotePreviewInput();
@@ -1741,7 +1741,11 @@ export class HomeComponent {
       return;
     }
 
-    this.swapFlowFacade.watchQuotePreview(input);
+    if (force) {
+      this.swapFlowFacade.refreshQuotePreview(input);
+    } else {
+      this.swapFlowFacade.watchQuotePreview(input);
+    }
   }
 
   private buildQuotePreviewInput(): SwapFormInput | undefined {
@@ -2174,12 +2178,17 @@ export class HomeComponent {
     this.advanceToReviewAfterRecipient = false;
   }
 
+  protected get recipientQuoteError(): string {
+    return this.advanceToReviewAfterRecipient ? this.quoteError : '';
+  }
+
   public saveRecipientAddress(address: string): void {
+    const retry = address === this.recipientAddress;
     this.recipientAddress = address;
     this.quoteError = '';
     // Keep the dialog open and advance to confirm once the quote is ready.
     this.advanceToReviewAfterRecipient = true;
-    this.refreshSwapQuotePreview();
+    this.refreshSwapQuotePreview(retry);
     this.maybeAdvanceFromRecipientToReview();
   }
 

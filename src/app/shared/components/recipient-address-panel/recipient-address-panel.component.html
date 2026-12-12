@@ -40,8 +40,10 @@
           [(ngModel)]="draftMemo" />
       </label>
     }
-    @if (validationError) {
-      <p class="recipient-panel__error">{{ validationError }}</p>
+    @if (validationError || quoteError) {
+      <p class="recipient-panel__error" role="alert">
+        {{ validationError || quoteError }}
+      </p>
     }
     <button class="recipient-panel__save" type="submit">SAVE RECIPIENT</button>
 

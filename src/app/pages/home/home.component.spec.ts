@@ -32,6 +32,7 @@ import { WalletAccount } from '@domains/wallet/models/wallet.models';
 import { ExchangeToken } from '@shared/models/exchange-token.model';
 import { WalletsService } from '@shared/mfe/wallets/wallets.service';
 import { WalletGatewayBridgeService } from '@shared/mfe/wallets/wallet-gateway.bridge.service';
+import { RecipientAddressPanelComponent } from '@shared/components/recipient-address-panel/recipient-address-panel.component';
 import { ExchangeAssetsService } from '@shared/services/exchange-assets.service';
 import { MarketSnapshotsService } from '@shared/services/market-snapshots.service';
 import {
@@ -248,7 +249,7 @@ describe('HomeComponent market overview', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [CommonModule, FormsModule, HttpClientTestingModule],
-      declarations: [HomeComponent],
+      declarations: [HomeComponent, RecipientAddressPanelComponent],
       providers: [
         {
           provide: LinkedWalletBalancesFacade,
@@ -2705,7 +2706,7 @@ describe('HomeComponent market overview', () => {
     expect(component.isRecipientPanelOpen).toBeTrue();
   });
 
-  it('advances from Save recipient to confirm without another main-button click', () => {
+  it('shows a no-route response in the recipient dialog and advances after a successful retry', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
@@ -2772,6 +2773,29 @@ describe('HomeComponent market overview', () => {
     );
     expect(component.isRecipientPanelOpen).toBeTrue();
 
+    swapFlowFacade.emitError({
+      step: 'requestingQuote',
+      code: 'ROUTE_UNAVAILABLE',
+      message: 'Quoting for this pair is not available',
+      retryable: false,
+    });
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(
+      root.querySelector('app-recipient-address-panel [role="alert"]')
+        ?.textContent
+    ).toContain("This pair isn't available right now.");
+    expect(component.isRecipientPanelOpen).toBeTrue();
+    expect(openReview).not.toHaveBeenCalled();
+    component.saveRecipientAddress(
+      'BYPsjxa3YuZESQz1dKuBw1QSFCSpecsm8nCQhY5xbU1Z'
+    );
+    expect(swapFlowFacade.refreshQuotePreview).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        recipient: 'BYPsjxa3YuZESQz1dKuBw1QSFCSpecsm8nCQhY5xbU1Z',
+      })
+    );
+
     swapFlowFacade.emitQuote({
       amountOut: '1000000',
       amountOutAtomic: '1000000',
@@ -2788,6 +2812,26 @@ describe('HomeComponent market overview', () => {
     expect(component.isRecipientPanelOpen).toBeFalse();
     expect(openReview).toHaveBeenCalled();
     expect(openReview.calls.mostRecent().args[0].showRecipientBack).toBeTrue();
+  });
+
+  it('displays guest quote errors without replacing the connect-wallet action', () => {
+    expectComparisonRequest({
+      base: 'USDC',
+      quote: 'NEAR',
+      timeframe: '1H',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+    TestBed.inject(SwapFlowFacadeStub).emitError({
+      step: 'requestingQuote',
+      code: 'ROUTE_UNAVAILABLE',
+      message: 'Quoting for this pair is not available',
+      retryable: false,
+    });
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(
+      root.querySelector('.exchange-notice[role="alert"]')?.textContent
+    ).toContain("This pair isn't available right now.");
+    expect(component.primaryActionLabel()).toBe('Connect wallet');
   });
 
   it('uses a confirmed foreign-network recipient in quote previews', () => {
