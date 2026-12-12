@@ -45,6 +45,7 @@ export type E2eAuthenticatedSession = {
   wallets: E2eAuthWallet[];
   accessToken: string;
   connection?: WalletConnectionSnapshot;
+  unavailableQuoteRecipient?: string;
   requireLogin?: boolean;
   /**
    * Host Terms prototype seed for protected-route e2e.
@@ -227,6 +228,7 @@ const snapshot = {
 };
 const session = ${serializedSession};
 const requireLogin = ${JSON.stringify(session?.requireLogin ?? false)};
+const unavailableQuoteRecipient = ${JSON.stringify(session?.unavailableQuoteRecipient ?? null)};
 function completeLogin() { sessionStorage.setItem('e2e:logged-in', 'true'); return session ? Promise.resolve(session) : Promise.reject(new Error('No e2e session')); }
 let walletSnapshot = ${JSON.stringify(
     session?.connection ?? {
@@ -327,7 +329,24 @@ const modules = {
         },
         selectionContractVersion: '1.0.0',
         updateSelection: function () {},
-        syncConnectedWallet: function () { return Promise.resolve(walletSnapshot); }
+        syncConnectedWallet: function () { return Promise.resolve(walletSnapshot); },
+        ...(unavailableQuoteRecipient ? {
+          swapContractVersion: '2.0.0',
+          executionReadinessVersion: '1.0.0',
+          requestSwapQuote: function (input, options) {
+            if (input.recipient === unavailableQuoteRecipient) {
+              return Promise.reject({ status: 400, error: { code: 'ROUTE_UNAVAILABLE', message: 'Quoting for this pair is not available' } });
+            }
+            return Promise.resolve({
+              traceId: options.traceId,
+              amountInAtomic: input.amount,
+              amountOut: '1',
+              amountOutAtomic: '1000000000000000000',
+              expiresAt: '2099-01-01T00:00:00Z',
+              raw: {},
+            });
+          },
+        } : {})
       };
     }
   }

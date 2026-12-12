@@ -22,6 +22,7 @@ export class RecipientAddressPanelComponent implements OnChanges {
   @Input() blockchain = '';
   @Input() address = '';
   @Input() destinationMemo = '';
+  @Input() quoteError = '';
   @Output() memoSaved = new EventEmitter<string>();
   @Input() isOpen = false;
   @Output() addressSaved = new EventEmitter<string>();
