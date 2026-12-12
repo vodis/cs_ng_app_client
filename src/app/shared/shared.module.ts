@@ -11,6 +11,7 @@ import { WalletBarComponent } from '@shared/components/wallet-bar/wallet-bar.com
 import { WalletMenuComponent } from '@shared/components/wallet-menu/wallet-menu.component';
 import { WalletAccountComponent } from '@shared/components/wallet-account/wallet-account.component';
 import { ConnectedWalletBoardComponent } from '@shared/components/connected-wallet-board/connected-wallet-board.component';
+import { CrossingArrowsIconComponent } from '@shared/components/crossing-arrows-icon/crossing-arrows-icon.component';
 import { SparklineComponent } from '@shared/components/sparkline/sparkline.component';
 import { SideModalComponent } from '@shared/components/side-modal/side-modal.component';
 import { TokenSelectPanelComponent } from '@shared/components/token-select-panel/token-select-panel.component';
@@ -24,7 +25,9 @@ import { CsTranslationsModule } from '@vodis/cs-foundation/angular';
 import { RecipientAddressPanelComponent } from '@shared/components/recipient-address-panel/recipient-address-panel.component';
 import { AddFundsPanelComponent } from './components/add-funds-panel/add-funds-panel.component';
 import {
+  CsCatalogCardComponent,
   CsCloseButtonComponent,
+  CsExplainerBannerComponent,
   CsSwapSettingsComponent,
 } from '@vodis/cs-ui/angular';
 
@@ -47,7 +50,10 @@ const AngularMaterial = [
     WalletAccountComponent,
     AvatarComponent,
     CsCloseButtonComponent,
+    CsCatalogCardComponent,
+    CsExplainerBannerComponent,
     CsSwapSettingsComponent,
+    CrossingArrowsIconComponent,
   ],
   declarations: [
     AnimateLineComponent,
@@ -77,7 +83,10 @@ const AngularMaterial = [
     TokenSelectPanelComponent,
     RecipientAddressPanelComponent,
     CsCloseButtonComponent,
+    CsCatalogCardComponent,
+    CsExplainerBannerComponent,
     CsSwapSettingsComponent,
+    CrossingArrowsIconComponent,
     AddFundsPanelComponent,
     LiveChartComponent,
     MarketOverviewChartComponent,

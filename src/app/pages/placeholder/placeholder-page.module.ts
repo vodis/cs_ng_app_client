@@ -23,7 +23,7 @@ const routes: Routes = [
 ];
 
 @NgModule({
-  imports: [SharedModule, RouterModule.forChild(routes)],
+  imports: [SharedModule, RouterModule.forChild(routes), SwapHistoryComponent],
   declarations: [PlaceholderPageComponent],
 })
 export class PlaceholderPageModule {}

@@ -80,11 +80,20 @@ describe('SwapApiClient', () => {
         .getIntentsFundingVersion(new AbortController().signal)
         .then(version => received.push(version));
     const policyUrl = `${environment.apiUrl}/api/v1/swaps/policy`;
-    const reply = (intentsFundingVersion: string) => {
-      const data = { maxSlippageBps: 1000, intentsFundingVersion };
+    const reply = (
+      intentsFundingVersion: string,
+      intentsTopUpStatusVersion?: string
+    ) => {
+      const data = {
+        maxSlippageBps: 1000,
+        intentsFundingVersion,
+        intentsTopUpStatusVersion,
+      };
       httpMock.expectOne(policyUrl).flush({ data });
     };
 
+    read();
+    reply('1.0.0', '1.0.0');
     read();
     reply('1.0.0');
     read();
@@ -104,7 +113,35 @@ describe('SwapApiClient', () => {
       undefined,
       undefined,
       undefined,
+      undefined,
     ]);
+  }));
+
+  it('checks the original top-up with its transaction hash without calling the quote endpoint', fakeAsync(() => {
+    const preparationId = executionRequest.executionPayload.preparationId;
+    const transactionHash = 'A'.repeat(44);
+    let status: string | undefined;
+    client
+      .checkIntentsTopUp(
+        { preparationId, transactionHash },
+        new AbortController().signal
+      )
+      .then(value => {
+        status = value;
+      });
+    flushMicrotasks();
+    const pending = httpMock.expectOne(
+      req =>
+        req.url ===
+        `${environment.apiUrl}/api/v1/swaps/${preparationId}/intents-top-up`
+    );
+    expect(pending.request.params.get('transactionHash')).toBe(transactionHash);
+    expect(pending.request.headers.get('Authorization')).toBe(
+      'Bearer privy-access-token'
+    );
+    pending.flush({ data: { status: 'CREDITED' } });
+    flushMicrotasks();
+    expect(status).toBe('CREDITED');
   }));
 
   it('cancels policy discovery when the wallet request aborts', fakeAsync(() => {

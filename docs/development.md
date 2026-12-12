@@ -69,9 +69,9 @@ Production wallet remote policy:
 - Keep wallet, passkey, and swap onboarding on `/profile` so first-time
   users can enter the app shell immediately.
 - Sidebar **Profile** links to `/profile`; the header account icon links to
-  `/portfolio`. Header chrome also includes a notifications icon (no feed yet)
+  `/settings`. Header chrome also includes a notifications icon (no feed yet)
   and a wallets icon that opens the wallet MFE drawer.
-- `/portfolio` includes Enable 2FA and Manage passkey cards. Passkey enable
+- `/settings` includes Enable 2FA and Manage passkey cards. Passkey enable
   uses the existing provider-neutral `linkPasskey()` contract; disable/recover
   and 2FA enrollment remain host UI until the auth-provider contract grows.
 - Keep profile integrations behind `ProfileFacade`; do not inject auth, wallet
@@ -248,7 +248,7 @@ Host auth routes live under `src/app/pages/auth/`.
 | `/login`           | Public      | Passkey, Google, Apple, Telegram always shown; email code fallback |
 | `/register`        | Public      | Account creation only; wallet setup is separate                    |
 | `/profile`         | `AuthGuard` | Balance hero, onboarding, activity, wallets                        |
-| `/portfolio`       | `AuthGuard` | Agent preferences, 2FA/passkey, sessions (no holdings)             |
+| `/settings`        | `AuthGuard` | Agents, security, account (legacy `/portfolio` redirects here)     |
 | `/generate-wallet` | `AuthGuard` | Legacy redirect to `/profile`                                      |
 
 ### Login expectations
@@ -266,7 +266,7 @@ Host auth routes live under `src/app/pages/auth/`.
 - Login is optional for public shell routes. Do not redirect `/`, `/farm`,
   `/proposals`, `/home`, `/transactions`, or `/history` to `/login`.
 - Missing or non-renewable sessions redirect to `/login?returnUrl=<safe-path>`
-  only on protected account routes (`/profile`, `/portfolio`).
+  only on protected account routes (`/profile`, `/settings`).
 - `AuthGuard` waits for auth-provider readiness before attempting refresh.
 - On public routes, `AuthSessionService` still hydrates the host session after
   the provider is `ready` so the header shows the profile icon when a valid
@@ -357,3 +357,38 @@ silent restoration, missing provider sessions and the standard connection UI.
 For local installed Chrome, set `PLAYWRIGHT_CHANNEL=chrome`; CI installs Playwright
 Chromium. Tests against a separately running real MFE remain available through
 `WALLET_MFE_TEST_URL`.
+
+## Product Telemetry Gateway
+
+`TelemetryGateway` (`src/app/core/telemetry`) sends first-party product events
+to `POST /api/v1/product-events/batch`. It is behind the `telemetryGateway`
+environment flag, which is **off by default**; with the flag off nothing is
+queued or sent. Google Analytics is unaffected and runs in parallel.
+
+- Events are queued in memory and flushed every 5 seconds, once 20 are queued,
+  or when the page is hidden (`navigator.sendBeacon`, with
+  `fetch(..., { keepalive: true })` as fallback). A request never carries more
+  than 50 events.
+- Each batch event uses the API's `eventName`, `source`, `status`, `occurredAt`,
+  `anonymousId` and `metadata` fields. A client-generated UUIDv4 `eventId` stays
+  the same on retry. The anonymous browser ID is random and rotates every 24
+  hours and on sign-out. Tabs recheck the shared ID before flushing or retrying
+  and drop pending events when another tab resets it.
+- With the flag on, successful sign-in uses the bearer-authenticated
+  `POST /api/v1/product-events/batch/sign-in` endpoint. Keep the client flag
+  disabled until the telemetry migration is applied, the backend's
+  `ANALYTICS_ACCOUNT_KEY_SECRET` is provisioned for the environment, and the
+  authenticated endpoint is verified. Follow the
+  [backend rollout requirements](https://github.com/vodis/cs_nestjs_backend/blob/develop/docs/ORCHESTRATOR_INTEGRATION.md)
+  for secret custody and migration details.
+- Page views send the route template (`/swap/[id]`), never the real URL or
+  query string. Properties are limited to `route`, `network`, `wallet_type` and
+  `error_category`; never add emails, addresses, account names, tokens or
+  amounts.
+- The wallet MFE records explicit `wallet.connect` outcomes. The host does
+  not count active-wallet changes or silent restoration as connection attempts.
+- The `swap.confirmed` funnel step requires a verified authoritative producer
+  before the quote-to-confirmed metric can be used.
+- Global Privacy Control and Do-Not-Track disable the gateway entirely.
+- Delivery is best effort: failures are silent, retried at most once, then the
+  batch is dropped.

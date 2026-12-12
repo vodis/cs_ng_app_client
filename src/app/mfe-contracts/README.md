@@ -200,10 +200,15 @@ disabled until the deployed BFF accepts `recipient` / `recipientType` on both
 quote and prepare requests. The MFE may select public `INTENTS` funding and
 refunds for supported NEAR routes when the optional
 `getIntentsFundingVersion({ signal })` service returns `'1.0.0'`. The host
-reads the version from `GET /api/v1/swaps/policy`; an absent or unsupported
-version keeps the existing `ORIGIN_CHAIN` behavior. The backend checks the
-Intents balance and the wallet's ability to fund any shortfall during prepare.
-The MFE opts in by adding `intentsFundingVersion: '1.0.0'` to that request.
+returns this version only when `GET /api/v1/swaps/policy` advertises compatible
+funding preparation and top-up status support. An absent or unsupported version,
+or a wallet without a reported signing key, keeps the existing `ORIGIN_CHAIN`
+behavior. The MFE sends its active NEAR signer public key with
+`intentsFundingVersion: '1.0.0'`. The backend checks the key
+against the Verifier before preparing any shortfall deposit. The host relays
+`checkIntentsTopUp` with the transaction hash through the authenticated original
+preparation's status endpoint, independently of quote availability. The MFE
+waits for reconciliation before requesting another quote.
 Legacy requests without the field keep their existing preparation semantics.
 The MFE presents a separate top-up confirmation only when needed. The prepared
 execution mode must match the requested funding source. The wallet-funded flow
@@ -264,6 +269,11 @@ Optional `showRecipientBack` on `WalletSwapReview` shows a Confirm Back control.
 The MFE emits `onSwapReviewBackRequested({ traceId })` so the host can reopen the
 Select recipient step for cross-network swaps without discarding the address.
 Older remotes ignore the flag.
+
+After settlement the MFE shows a result screen (no progress stepper). Additive
+callbacks `onSwapResultNewSwapRequested` and `onSwapResultViewActivityRequested`
+let the host close the drawer and optionally open `/transactions`. Older hosts
+can omit them; the MFE falls back to `onCloseRequested`.
 
 The host remains responsible for the Trade form, shared balance source, dry
 quote cancellation/versioning, and opening/closing the drawer. The MFE orchestrates

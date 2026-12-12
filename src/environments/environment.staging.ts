@@ -7,4 +7,6 @@ export const environment = {
   // Keep fail-closed until the staging BFF advertises recipient support and
   // guarantees intent_sign execution for foreign-recipient routes.
   crossNetworkRecipientIntentSignEnabled: true,
+  // First-party product analytics (TelemetryGateway).
+  telemetryGateway: true,
 };

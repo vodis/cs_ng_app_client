@@ -59,6 +59,7 @@ describe('SwapExecutableQuoteCoordinator', () => {
     const executableRequest = reviewRequest({
       ...funding,
       intentsFundingVersion: '1.0.0',
+      nearSignerPublicKey: 'ed25519:11111111111111111111111111111111',
     });
     for (let index = 0; index < 2; index++) {
       let amountOut = '';
@@ -77,6 +78,7 @@ describe('SwapExecutableQuoteCoordinator', () => {
           providerId: executableRequest.providerId,
           deadline: executableRequest.deadline,
           intentsFundingVersion: '1.0.0',
+          nearSignerPublicKey: executableRequest.nearSignerPublicKey,
           depositType: 'INTENTS',
           refundType: 'INTENTS',
           originAsset: executableRequest.originAsset,

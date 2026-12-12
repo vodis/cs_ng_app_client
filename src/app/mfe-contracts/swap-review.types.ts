@@ -56,6 +56,7 @@ export type SwapReviewPrepareRequest = {
   providerId: 'one-click';
   dry: false;
   intentsFundingVersion?: '1.0.0';
+  nearSignerPublicKey?: string;
   traceId: string;
   sourceAssetId?: string;
   network?: string;
@@ -120,6 +121,11 @@ export type SwapStatus =
   | 'REFUNDED'
   | 'FAILED';
 
+export type IntentsTopUpStatus =
+  | 'PENDING'
+  | 'CREDITED'
+  | 'FINAL_WITHOUT_CREDIT';
+
 export type SwapReviewServices = {
   recordSwapOutcome?: (
     preparationId: string,
@@ -130,6 +136,10 @@ export type SwapReviewServices = {
   getIntentsFundingVersion?: (options: {
     signal: AbortSignal;
   }) => Promise<'1.0.0' | undefined>;
+  checkIntentsTopUp?: (
+    input: { preparationId: string; transactionHash: string },
+    options: { signal: AbortSignal }
+  ) => Promise<IntentsTopUpStatus>;
   quoteSwap?: (
     request: SwapReviewQuoteRequest,
     options: { signal: AbortSignal }
@@ -194,7 +204,7 @@ export type WalletSwapReview = {
 export type WalletSwapQuoteOptions = { traceId: string; signal: AbortSignal };
 export type SwapReviewQuoteRequest = Omit<
   SwapReviewPrepareRequest,
-  'dry' | 'intentsFundingVersion'
+  'dry' | 'intentsFundingVersion' | 'nearSignerPublicKey'
 > & {
   dry: true;
 };

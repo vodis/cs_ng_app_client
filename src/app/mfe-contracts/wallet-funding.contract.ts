@@ -5,6 +5,7 @@ export type WalletDepositTransaction = {
   value?: string;
   data?: string;
   chainId?: string;
+  nearSignerPublicKey?: string;
   nearActions?: Array<
     | { type: 'Transfer'; params: { deposit: string } }
     | {

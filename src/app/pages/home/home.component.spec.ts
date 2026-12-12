@@ -297,8 +297,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     TestBed.inject(WalletsServiceStub).account.next(nearWallet());
     component.fromToken = {
       assetId: 'near:native',
@@ -366,8 +366,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     spyOn(
       TestBed.inject(ActiveWalletFacade),
       'selectFundingWallet'
@@ -400,8 +400,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     const refresh = spyOn(
       TestBed.inject(LinkedWalletBalancesFacade),
       'refresh'
@@ -421,8 +421,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     component.walletAddress = '0x' + '11'.repeat(20);
     component.walletChainType = 'ethereum';
     component.walletChainId = 99999;
@@ -455,8 +455,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     const flow = TestBed.inject(SwapFlowFacadeStub);
     flow.watchQuotePreview.calls.reset();
     assetPriceUpdates.next([
@@ -469,12 +469,12 @@ describe('HomeComponent market overview', () => {
   });
 
   it('values canonical six-decimal USDC at cents without changing its atomic amount', () => {
-    const response = comparisonResponse('USDC', 'NEAR', '1H');
+    const response = comparisonResponse('USDC', 'NEAR', '1W');
     response.baseToken.currentPrice = 0.999734;
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
+      timeframe: '1W',
     }).flush(response);
     component.fromToken = {
       ...component.fromToken,
@@ -492,8 +492,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     const source = component.fromToken;
     const destination = component.toToken;
     component.amount = '2';
@@ -528,8 +528,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     component.activeWallet = {
       ...component.activeWallet,
       connected: false,
@@ -551,14 +551,16 @@ describe('HomeComponent market overview', () => {
   });
 
   it('requests comparison data with backend-supported symbols and timeframes', () => {
+    // 1M/1Y stay gated until the BFF comparison endpoint accepts them.
     expect(component.comparisonTimeframes).toEqual(['1H', '1D', '1W']);
+    expect(component.selectedComparisonTimeframe).toBe('1W');
 
     const initialRequest = expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
+      timeframe: '1W',
     });
-    initialRequest.flush(comparisonResponse('USDC', 'NEAR', '1H'));
+    initialRequest.flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     expect(component.comparisonError).toBe('');
     expect(component.comparisonChartSeries.length).toBe(2);
@@ -579,13 +581,52 @@ describe('HomeComponent market overview', () => {
     expect(compiled.querySelector('app-market-overview-chart')).toBeTruthy();
   });
 
+  it('aligns chart baselines when one token starts later and warns about limited history', () => {
+    const early = 1_700_000_000;
+    const late = early + 86_400;
+    const end = early + 604_800;
+    expectComparisonRequest({
+      base: 'USDC',
+      quote: 'NEAR',
+      timeframe: '1W',
+    }).flush({
+      ...comparisonResponse('USDC', 'NEAR', '1W'),
+      series: [
+        {
+          symbol: 'USDC',
+          points: [
+            { time: early, value: 100 },
+            { time: late, value: 110 },
+            { time: end, value: 120 },
+          ],
+        },
+        {
+          symbol: 'NEAR',
+          points: [
+            { time: late, value: 200 },
+            { time: end, value: 220 },
+          ],
+        },
+      ],
+    });
+
+    const starts = component.comparisonChartSeries.map(
+      series => series.points[0]?.time
+    );
+    expect(starts[0]).toBe(late);
+    expect(starts[1]).toBe(late);
+    expect(component.comparisonHistoryLimitedNote()).toContain(
+      'Limited history'
+    );
+  });
+
   it('labels chart series from the selected tokens even when API symbols are ambiguous', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
+      timeframe: '1W',
     }).flush({
-      ...comparisonResponse('USDC', 'NEAR', '1H'),
+      ...comparisonResponse('USDC', 'NEAR', '1W'),
       series: [
         {
           symbol: 'NEAR',
@@ -621,8 +662,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.toToken = {
       assetId: 'nep141:btc.omft.near',
@@ -646,9 +687,9 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
+      timeframe: '1W',
     }).flush({
-      ...comparisonResponse('USDC', 'NEAR', '1H'),
+      ...comparisonResponse('USDC', 'NEAR', '1W'),
       status: 'ready',
       series: [
         {
@@ -677,11 +718,11 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     expect(component.marketSummaryHeadline()).toContain('1 USDC =');
-    expect(component.marketSummaryChangeText()).toBe('+3.40% (1H)');
+    expect(component.marketSummaryChangeText()).toBe('+3.40% (1W)');
 
     component.changeMarketChartMode('relative');
 
@@ -691,7 +732,7 @@ describe('HomeComponent market overview', () => {
     expect(component.comparisonChartSeries[0].points[0].value).toBe(0);
     expect(component.marketSummaryHeadline()).toBe('NEAR +2.20% vs USDC');
     expect(component.marketSummaryChangeText()).toBe(
-      'USDC +1.20% · NEAR +3.40% (1H)'
+      'USDC +1.20% · NEAR +3.40% (1W)'
     );
   });
 
@@ -699,8 +740,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.fromToken = {
       ...component.fromToken,
@@ -747,8 +788,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.toToken = {
       assetId:
@@ -766,9 +807,9 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'AAVE',
-      timeframe: '1H',
+      timeframe: '1W',
     }).flush({
-      ...comparisonResponse('USDC', 'AAVE', '1H'),
+      ...comparisonResponse('USDC', 'AAVE', '1W'),
       baseToken: {
         symbol: 'USDC',
         currentPrice: 0.9999,
@@ -837,8 +878,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     component['loadTokenMarketingSnapshots']();
     fixture.detectChanges();
 
@@ -870,8 +911,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.fromToken = {
       ...component.fromToken,
@@ -893,8 +934,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.amount = '1';
     component.quoteResult = undefined;
@@ -922,8 +963,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.toToken = {
       ...component.toToken,
@@ -940,8 +981,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     component.toToken = { ...component.toToken, decimals: 6 };
     component.quoteResult = {
       quote: { amountOut: '1000000', amountOutFormatted: '1' },
@@ -953,8 +994,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.toToken = {
       ...component.toToken,
@@ -978,8 +1019,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     expect(component.primaryActionLabel()).toBe('Connect wallet');
     walletsService.account.next({
@@ -1027,8 +1068,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.amount = '1';
@@ -1051,8 +1092,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.amount = '1';
@@ -1069,8 +1110,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     expect(component.isSlippageSettingsOpen).toBeFalse();
     component.openSlippageSettings();
@@ -1082,8 +1123,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     expect(component.showMobileMarketFace).toBeFalse();
     component.toggleMobileMarketFace();
@@ -1096,8 +1137,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     component.handleMobileSwapMarketLayoutChange({ matches: true });
     fixture.detectChanges();
     const root: unknown = fixture.nativeElement;
@@ -1138,8 +1179,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.amount = '';
     component.receiveAmount = '';
@@ -1161,8 +1202,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.showMobileMarketFace = true;
     component.isMobileSwapMarketLayout = true;
@@ -1176,8 +1217,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     component.walletAddress = 'vodis_craftscript.tg';
     component.fromToken = {
       ...component.toToken,
@@ -1220,8 +1261,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.walletAddress = 'alice.near';
     component.fromToken = {
@@ -1266,8 +1307,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.fromToken = { ...component.toToken };
@@ -1328,8 +1369,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next({ account: 'alice.near', chainId: null });
 
@@ -1369,8 +1410,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next({ account: 'alice.near', chainId: null });
     component.fromToken = {
@@ -1423,8 +1464,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next({ account: 'alice.near', chainId: null });
     component.amount = '0.5';
@@ -1451,8 +1492,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next({ account: 'alice.near', chainId: null });
     component.fromToken = {
@@ -1547,8 +1588,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next({ account: 'alice.near', chainId: null });
     component.amount = '1';
@@ -1653,8 +1694,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.fromToken = {
@@ -1705,8 +1746,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.fromToken = {
@@ -1832,8 +1873,8 @@ describe('HomeComponent market overview', () => {
       expectComparisonRequest({
         base: 'USDC',
         quote: 'NEAR',
-        timeframe: '1H',
-      }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+        timeframe: '1W',
+      }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
       wallets.account.next({
         account,
         chainId,
@@ -1892,8 +1933,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.fromToken = {
@@ -1941,8 +1982,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.toAmountManual = '9';
     component.tokenSelectorSide = 'to';
@@ -1958,8 +1999,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'USDT',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'USDT', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'USDT', '1W'));
 
     expect(component.toAmountManual).toBe('');
     expect(component.toToken.assetId).toBe('nep141:usdt.near');
@@ -1996,8 +2037,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next({ account: 'alice.near', chainId: null });
     component.fromToken = {
@@ -2033,8 +2074,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.fromToken = {
@@ -2078,8 +2119,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     component.swapType = 'EXACT_OUTPUT';
     component.amount = '2';
     component.receiveAmount = '5';
@@ -2096,8 +2137,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     component.amount = '1';
     const input = document.createElement('input');
     input.value = '4,5';
@@ -2113,8 +2154,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.toToken = {
       ...component.toToken,
@@ -2159,8 +2200,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     spyOn(
       component as unknown as { loadMarketComparison(): void },
       'loadMarketComparison'
@@ -2204,8 +2245,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.fromToken = {
@@ -2269,8 +2310,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.fromToken = {
@@ -2321,8 +2362,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.fromToken = {
@@ -2364,8 +2405,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.fromToken = {
@@ -2400,8 +2441,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next(nearWallet());
     component.fromToken = {
@@ -2442,8 +2483,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     wallets.account.next(nearWallet());
     loadBalances.calls.reset();
     wallets.swapSettled.next({ traceId: 'settled-swap', status: 'SUCCESS' });
@@ -2464,8 +2505,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next({ account: 'alice.testnet', chainId: null });
 
@@ -2481,8 +2522,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     const walletsService = TestBed.inject(
       WalletsService
     ) as unknown as WalletsServiceStub;
@@ -2521,8 +2562,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     const walletsService = TestBed.inject(
       WalletsService
     ) as unknown as WalletsServiceStub;
@@ -2619,8 +2660,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     balancesService.balances = [
       {
@@ -2716,8 +2757,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next({ account: 'alice.near', chainId: null });
     component.fromToken = { ...component.toToken, decimals: 24 };
@@ -2787,8 +2828,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.amount = '1';
     walletsService.account.next({ account: 'alice.near', chainId: null });
@@ -2825,8 +2866,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next({ account: implicitAccount, chainId: null });
     component.fromToken = { ...component.toToken };
@@ -2875,8 +2916,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.fromToken = {
       assetId: 'near:native',
@@ -2943,8 +2984,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     walletsService.account.next({
       account: '0x0000000000000000000000000000000000000001',
@@ -2989,8 +3030,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.crossNetworkRecipientIntentSignEnabled = true;
     component.fromToken = {
@@ -3030,8 +3071,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     component.toToken = {
       ...component.toToken,
@@ -3054,8 +3095,8 @@ describe('HomeComponent market overview', () => {
       expectComparisonRequest({
         base: 'USDC',
         quote: 'NEAR',
-        timeframe: '1H',
-      }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+        timeframe: '1W',
+      }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
     });
 
     it('formats stored amount for display with dot decimals', () => {
@@ -3184,7 +3225,7 @@ describe('HomeComponent market overview', () => {
   function comparisonResponse(
     base: string,
     quote: string,
-    timeframe: '1H' | '1D' | '1W'
+    timeframe: '1H' | '1D' | '1W' | '1M' | '1Y'
   ) {
     return {
       base,
@@ -3227,8 +3268,8 @@ describe('HomeComponent market overview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
 
     const walletsService = TestBed.inject(
       WalletsService

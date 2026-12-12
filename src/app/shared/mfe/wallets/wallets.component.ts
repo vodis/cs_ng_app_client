@@ -19,6 +19,7 @@ import {
 import { loadRemoteModule } from '@angular-architects/module-federation';
 import { firstValueFrom } from 'rxjs';
 import { WalletsService } from '@shared/mfe/wallets/wallets.service';
+import { LocalizedRoutingService } from '@core/routing/localized-routing.service';
 import {
   WalletConnectionSnapshot,
   WalletSelection,
@@ -68,7 +69,8 @@ export class WalletsComponent implements AfterViewInit, OnDestroy {
     private executableQuotes: SwapExecutableQuoteCoordinator,
     private intentRelay: IntentRelayService,
     private logger: AppLoggerService,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    private localizedRouting: LocalizedRoutingService
   ) {}
 
   ngAfterViewInit() {
@@ -187,11 +189,25 @@ export class WalletsComponent implements AfterViewInit, OnDestroy {
                 this.walletsService.requestSwapReviewBack(payload.traceId);
               });
             },
+            onSwapResultNewSwapRequested: () => {
+              this.ngZone.run(() => {
+                this.walletsService.requestClose();
+              });
+            },
+            onSwapResultViewActivityRequested: () => {
+              this.ngZone.run(() => {
+                this.walletsService.requestClose();
+                // Keep the active route locale (e.g. /pt), not saved preferred language.
+                void this.localizedRouting.navigateByUrl('/transactions');
+              });
+            },
           },
           services: {
             walletFundingVersion: '1.0.0',
             getIntentsFundingVersion: ({ signal }) =>
               this.swapApi.getIntentsFundingVersion(signal),
+            checkIntentsTopUp: (input, { signal }) =>
+              this.swapApi.checkIntentsTopUp(input, signal),
             recordSwapOutcome: (id, state) =>
               firstValueFrom(this.swapApi.startSwapAttempt(id, state)).then(
                 () => undefined

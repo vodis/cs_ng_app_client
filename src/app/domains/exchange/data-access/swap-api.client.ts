@@ -27,7 +27,10 @@ import type {
   IntentRelayUserInfo,
 } from '@mfe-contracts/wallet-execution.types';
 import type { SwapExecutionMode } from '@mfe-contracts/intent-prepare.contract';
-import type { SwapStatus } from '@mfe-contracts/swap-review.types';
+import type {
+  IntentsTopUpStatus,
+  SwapStatus,
+} from '@mfe-contracts/swap-review.types';
 import { mapQuotePreviewResponse } from './swap-api.mappers';
 import { parseApprovedSwapPrepareResponse } from './swap-prepare-response.parser';
 
@@ -126,14 +129,19 @@ export class SwapApiClient {
       { defaultValue: undefined }
     );
     signal.throwIfAborted();
-    return response?.data?.intentsFundingVersion === '1.0.0'
+    return response?.data?.intentsFundingVersion === '1.0.0' &&
+      response.data.intentsTopUpStatusVersion === '1.0.0'
       ? '1.0.0'
       : undefined;
   }
 
   private readPolicy() {
     return this.httpClient.get<{
-      data?: { maxSlippageBps?: unknown; intentsFundingVersion?: unknown };
+      data?: {
+        maxSlippageBps?: unknown;
+        intentsFundingVersion?: unknown;
+        intentsTopUpStatusVersion?: unknown;
+      };
     }>(`${environment.apiUrl}/api/v1/swaps/policy`);
   }
 
@@ -287,6 +295,43 @@ export class SwapApiClient {
     );
   }
 
+  async checkIntentsTopUp(
+    input: { preparationId: string; transactionHash: string },
+    signal: AbortSignal
+  ): Promise<IntentsTopUpStatus> {
+    signal.throwIfAborted();
+    if (!/^[0-9a-f-]{36}$/i.test(input.preparationId)) {
+      throw new Error('Top-up status requires a valid preparationId');
+    }
+    const response = await firstValueFrom(
+      from(this.authProvider.whenSettled()).pipe(
+        switchMap(() => this.authProvider.getAccessToken()),
+        switchMap(token => {
+          if (!token) throw new Error('No active session');
+          return this.httpClient.get<ApiResponseEnvelope<{ status: unknown }>>(
+            `${environment.apiUrl}/api/v1/swaps/${input.preparationId}/intents-top-up`,
+            {
+              headers: new HttpHeaders({ Authorization: `Bearer ${token}` }),
+              params: { transactionHash: input.transactionHash },
+            }
+          );
+        }),
+        takeUntil(fromEvent(signal, 'abort'))
+      ),
+      { defaultValue: undefined }
+    );
+    signal.throwIfAborted();
+    const status = response?.data?.status;
+    if (
+      status !== 'PENDING' &&
+      status !== 'CREDITED' &&
+      status !== 'FINAL_WITHOUT_CREDIT'
+    ) {
+      throw new Error('Invalid NEAR Intents top-up status');
+    }
+    return status;
+  }
+
   startSwapAttempt(
     preparationId: string,
     state: 'AWAITING_APPROVAL' | 'SUBMITTED' | 'CANCELLED' = 'AWAITING_APPROVAL'
@@ -335,6 +380,7 @@ export class SwapApiClient {
       providerId: request.providerId,
       ...(request.intentsFundingVersion && {
         intentsFundingVersion: request.intentsFundingVersion,
+        nearSignerPublicKey: request.nearSignerPublicKey,
       }),
       sourceAssetId: request.sourceAssetId,
       network: request.network,
