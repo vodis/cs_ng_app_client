@@ -19,10 +19,7 @@ import { HttpClient } from '@angular/common/http';
 import { WalletsService } from '@shared/mfe/wallets/wallets.service';
 import { ExchangeAssetsService } from '@shared/services/exchange-assets.service';
 import { MarketSnapshotsService } from '@shared/services/market-snapshots.service';
-import {
-  WalletBalance,
-  WalletBalancesService,
-} from '@shared/services/wallet-balances.service';
+import type { WalletBalance } from '@shared/services/wallet-balances.service';
 import { SwapExecutableQuoteCoordinator } from '@domains/exchange/application/swap-executable-quote.coordinator';
 import {
   formatCompactUsd,
@@ -35,7 +32,7 @@ import {
   TOKEN_PROJECT_MOCKS,
   type TokenProjectMock,
 } from './token-project.mock';
-import { catchError, map, of, Subscription, timer } from 'rxjs';
+import { timer } from 'rxjs';
 import { ExchangeToken } from '@shared/models/exchange-token.model';
 import {
   SwapFlowFacade,
@@ -296,8 +293,6 @@ export class HomeComponent {
   public exchangeAssetsError = '';
   public balancesLoading = false;
   public balancesError = '';
-  public reviewBusy = false;
-  public reviewActionError = '';
 
   @ViewChild('fromAmountInput')
   private fromAmountInput?: ElementRef<HTMLInputElement>;
@@ -311,9 +306,6 @@ export class HomeComponent {
   private swapMarketFlipBack?: ElementRef<HTMLElement>;
 
   private walletBalances: WalletBalance[] = [];
-  private reviewBalanceSub?: Subscription;
-  private reviewQuote?: { cancel: () => void };
-  private reviewGeneration = 0;
   private tokenMarkets = new Map<string, WalletMarketSnapshot>();
   private comparisonRequestKey = '';
   public activeWallet: ActiveWalletState = {
@@ -341,7 +333,6 @@ export class HomeComponent {
     private readonly exchangeAssetsService: ExchangeAssetsService,
     private readonly marketSnapshots: MarketSnapshotsService,
     private readonly activeWalletFacade: ActiveWalletFacade,
-    private readonly walletBalancesService: WalletBalancesService,
     private readonly executableQuotes: SwapExecutableQuoteCoordinator,
     private readonly walletGatewayBridge: WalletGatewayBridgeService
   ) {
@@ -444,7 +435,6 @@ export class HomeComponent {
         if (nextFrom) this.fromToken = this.enrichToken(nextFrom);
         if (nextTo) this.toToken = this.enrichToken(nextTo);
         if (changed) {
-          this.cancelPendingReview();
           this.swapFlowFacade.watchQuotePreview(undefined);
           this.quotePreview = undefined;
           if (nextFrom && nextTo) this.refreshSwapQuotePreview();
@@ -520,8 +510,6 @@ export class HomeComponent {
       });
 
     this.destroyRef.onDestroy(() => {
-      this.reviewQuote?.cancel();
-      this.reviewBalanceSub?.unsubscribe();
       this.mobileSwapMarketMq?.removeEventListener(
         'change',
         this.onMobileSwapMarketMqChange
@@ -592,7 +580,7 @@ export class HomeComponent {
     }
 
     if (this.canReviewSwap()) {
-      this.beginSwapReview(amount);
+      this.openSwapReview(amount);
       return;
     }
 
@@ -646,9 +634,6 @@ export class HomeComponent {
   }
 
   public isPrimaryActionDisabled(): boolean {
-    if (this.reviewBusy) {
-      return true;
-    }
     if (!this.activeWallet.wallet) {
       return false;
     }
@@ -1029,9 +1014,7 @@ export class HomeComponent {
         ? this.activeWallet.reason
         : 'Connect wallet';
     }
-    if (this.reviewBusy) return 'Checking balance…';
     if (this.isQuoteLoading()) return 'Updating quote…';
-    if (this.reviewActionError) return this.reviewActionError;
 
     const action = this.quotePreview?.action;
     if (action && !action.supported && action.label) {
@@ -1053,10 +1036,9 @@ export class HomeComponent {
 
   /** True when the primary action label is a blocking/error message, not a CTA. */
   public primaryActionShowsError(): boolean {
-    if (!this.activeWallet.wallet || this.reviewBusy || this.isQuoteLoading()) {
+    if (!this.activeWallet.wallet || this.isQuoteLoading()) {
       return false;
     }
-    if (this.reviewActionError) return true;
     if (this.needsCrossNetworkRecipientStep()) {
       return false;
     }
@@ -1729,7 +1711,6 @@ export class HomeComponent {
 
   private refreshSwapQuotePreview(): void {
     this.maxRequestVersion++;
-    this.cancelPendingReview();
     const input = this.buildQuotePreviewInput();
 
     if (!input) {
@@ -1933,7 +1914,6 @@ export class HomeComponent {
     const version = ++this.tokenSelectionVersion;
     this.tokenSelectionBusy = true;
     this.tokenSelectionError = '';
-    this.cancelPendingReview();
     try {
       await this.activeWalletFacade.selectFundingWallet(
         holding.wallet.id,
@@ -2185,7 +2165,6 @@ export class HomeComponent {
 
   /** Back from confirm (cross-network) → edit recipient in the same flow. */
   public returnToRecipientFromReview(): void {
-    this.cancelPendingReview();
     this.walletsService.requestClose();
     this.advanceToReviewAfterRecipient = false;
     this.openRecipientPanel();
@@ -2203,7 +2182,7 @@ export class HomeComponent {
 
     this.advanceToReviewAfterRecipient = false;
     this.isRecipientPanelOpen = false;
-    this.beginSwapReview(amount);
+    this.openSwapReview(amount);
   }
 
   public recipientAddressLabel(): string {
@@ -2383,146 +2362,6 @@ export class HomeComponent {
   public fundingSourceError(): string {
     const action = this.quotePreview?.action;
     return action && !action.supported ? action.description : '';
-  }
-
-  private beginSwapReview(amount: string): void {
-    const preview = this.quotePreview;
-    const network = this.balanceNetwork();
-    if (!preview || !network || this.fundingSourceError()) {
-      return;
-    }
-
-    this.reviewBalanceSub?.unsubscribe();
-    this.reviewQuote?.cancel();
-    const generation = ++this.reviewGeneration;
-    this.reviewActionError = '';
-    this.reviewBusy = true;
-    const chainType = this.walletChainType;
-    this.reviewQuote = this.executableQuotes.start({
-      traceId: preview.traceId ?? createTraceId(),
-      swapType: this.swapType,
-      providerId: 'one-click',
-      sourceAssetId: this.fromToken.assetId,
-      network,
-      originAsset: this.executionAssetId(this.fromToken),
-      destinationAsset: this.executionAssetId(this.toToken),
-      amount,
-      signerId: this.walletAddress,
-      recipient: this.effectiveRecipient(),
-      ...(this.destinationMemo
-        ? { destinationMemo: this.destinationMemo }
-        : {}),
-      recipientType: 'DESTINATION_CHAIN',
-      depositType: 'ORIGIN_CHAIN',
-      refundType: 'ORIGIN_CHAIN',
-      authMethod: chainType === 'ethereum' ? 'evm' : (chainType ?? 'near'),
-      slippageTolerance: this.slippageToleranceBps,
-      deadline: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-    });
-
-    this.reviewBalanceSub = this.confirmSourceBalance(
-      this.swapType === 'EXACT_OUTPUT'
-        ? (preview.amountInAtomic ?? '0')
-        : amount
-    )
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(error => {
-        if (generation !== this.reviewGeneration) {
-          return;
-        }
-        this.reviewBalanceSub = undefined;
-        this.reviewBusy = false;
-        if (error) {
-          this.reviewQuote?.cancel();
-          this.reviewQuote = undefined;
-          this.reviewActionError = error;
-          return;
-        }
-        this.reviewQuote = undefined;
-        this.openSwapReview(amount);
-      });
-  }
-
-  private cancelPendingReview(): void {
-    this.reviewGeneration += 1;
-    this.reviewBalanceSub?.unsubscribe();
-    this.reviewBalanceSub = undefined;
-    this.reviewQuote?.cancel();
-    this.reviewQuote = undefined;
-    this.reviewBusy = false;
-    this.reviewActionError = '';
-  }
-
-  private confirmSourceBalance(amountRaw: string) {
-    const symbol = this.tokenSymbolLabel(this.fromToken);
-    const unavailable = `Could not confirm ${symbol} balance`;
-    const network = this.balanceNetwork();
-    const account = this.walletAddress;
-    if (!account || !network || !this.canFetchBalance(this.fromToken)) {
-      return of(unavailable);
-    }
-
-    const token = this.fromToken;
-    return this.walletBalancesService
-      .loadBalancesWithMeta({
-        walletAddress: account,
-        network,
-        assetIds: [token.assetId],
-      })
-      .pipe(
-        map(result => {
-          if (result.partial) {
-            return unavailable;
-          }
-          const balance = tokenBalance(
-            result.balances.filter(row =>
-              this.balanceMatchesAccount(row, account, network)
-            ),
-            token,
-            network
-          );
-          if (!balance || !this.isBalanceUsable(balance)) {
-            return unavailable;
-          }
-          this.rememberConfirmedBalance(balance);
-          try {
-            if (BigInt(amountRaw) > BigInt(balance.balanceRaw)) {
-              return `Insufficient ${symbol} balance`;
-            }
-          } catch {
-            return unavailable;
-          }
-          return '';
-        }),
-        catchError(() => of(unavailable))
-      );
-  }
-
-  private balanceMatchesAccount(
-    balance: WalletBalance,
-    account: string,
-    network: string
-  ): boolean {
-    if (balance.network !== network) {
-      return false;
-    }
-    if (network.startsWith('eip155:')) {
-      return balance.walletAddress.toLowerCase() === account.toLowerCase();
-    }
-    return balance.walletAddress === account;
-  }
-
-  private rememberConfirmedBalance(balance: WalletBalance): void {
-    const existing = this.walletBalances.findIndex(
-      row => row.network === balance.network && row.assetId === balance.assetId
-    );
-    if (existing === -1) {
-      this.walletBalances = [...this.walletBalances, balance];
-      return;
-    }
-    this.walletBalances = this.walletBalances.map((row, index) =>
-      index === existing ? balance : row
-    );
   }
 
   private balanceForToken(token: ExchangeToken): WalletBalance | undefined {

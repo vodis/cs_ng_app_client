@@ -54,7 +54,7 @@ targets.
 | Flip control   | `.swapCircle`     | Swaps the selected tokens and reloads market comparison                                                                                                  |
 | To row         | `.swapRow`        | Token selector, clickable max balance, quoted amount, USD estimate                                                                                       |
 | Details        | `.stats`, `.stat` | Rate, price impact, editable slippage, and network fee. Empty amount hides rate / impact / min received and shows a short hint; slippage stays available |
-| Primary action | `.connectMain`    | Confirms a fresh balance, then opens MFE review. Disabled state is muted charcoal; enabled restores the orange CTA                                       |
+| Primary action | `.connectMain`    | Opens MFE review for a current preview. Disabled state is muted charcoal; enabled restores the orange CTA                                                |
 
 Token selectors open `app-side-modal` with `app-token-select-panel`. Amount
 editing, paste guards, and decimal validation remain owned by `HomeComponent`.
@@ -272,53 +272,41 @@ The connected-wallet action is `Review` and is enabled for a current, unexpired
 preview with no newer request pending. A pristine empty amount keeps the
 `Review` label (disabled). After the From amount field is edited, an empty or
 zero amount shows `Enter a valid amount.` inside the button. Other blocking and
-recovery messages (quote failures, unsupported funding, balance checks, and
-similar) also replace the button label instead of rendering above it. If a dry
-quote request fails, the button shows the error copy and stays clickable to
+recovery messages also replace the button label instead of rendering above it.
+If a dry quote request fails, the button shows the error copy and stays clickable to
 retry while the form is still valid.
 
-`Review` confirms the source balance with a fresh backend read for the linked
-address and starts the executable (`dry: false`) preparation at the same time.
-If that balance check fails, the host cancels the preparation and replaces the
-button label with the failure, for example `Insufficient NEAR balance`. A
-confirmed balance opens the wallet MFE in the existing right-side drawer with a
-versioned immutable swap intent. The confirm panel (`SwapReviewPanel` in
-`cs_mfe-wallets`) uses the Confirm swap layout: header (`REVIEW TRANSACTION` /
+`Review` opens the wallet MFE in the existing right-side drawer with a
+versioned immutable swap intent. The MFE starts executable (`dry: false`)
+preparation. The backend checks funds against the selected funding source,
+including only the top-up amount if a NEAR Intents balance is short. The
+confirm panel (`SwapReviewPanel` in `cs_mfe-wallets`) uses the Confirm swap layout: header (`REVIEW TRANSACTION` /
 `Confirm swap`), You pay / You receive summary card, bordered Swap details and
 Wallet & recipient lists, collapsed Advanced details, a live `mm:ss` quote
 countdown, and a pinned footer with **Confirm in wallet**. Amounts use en-US
 grouping (`10,691.0948`) in both the Trade form and the panel. Missing optional
 values are omitted or shown as `Unavailable` (never raw `—`). When the quote
 expires, Confirm is disabled and the panel offers Refresh quote. The dialog
-adopts the executable quote already in flight and renders its result, or an
-error with a requote action when preparation fails. The MFE owns final amount
-disclosure, expiry/retry state, reconfirmation within slippage policy, wallet
+renders the executable quote, or an error with a requote action when
+preparation fails. The MFE owns final amount disclosure, expiry/retry state,
+reconfirmation within slippage policy, wallet
 signing, single-flight submission, and the success callback. Authenticated BFF
 calls remain host transport services so the MFE does not duplicate session or
 API-client logic. The dialog receives the v2 product input and current preview.
-Dry quote configuration stays with the MFE; Review starts the executable
-preparation in
-parallel with the balance check and cancels it when the balance cannot fund
-the swap.
+Executable preparation and requotes preserve `sourceAssetId` and `network`.
+The MFE owns funding configuration and cancels obsolete preparations. The host's
+displayed balance and Max amount remain separate from the funding check.
 
-Executable preparation and requotes preserve `sourceAssetId` and `network`;
-both fields are part of the in-flight quote identity. Balance confirmation
-uses the same backend-provided `balanceAssetId` and canonical asset matching
-as displayed holdings, restricted to the requested account and network.
+Final preparation sends the user's bearer token. The BFF checks that the signer
+is an active wallet link before the MFE asks the wallet to sign.
 
-Final preparation sends the user's bearer token; the BFF checks that the signer
-is an active wallet link before the MFE asks the wallet to sign. Deploy this host
-change before enforcing the authenticated preparation endpoint in the BFF.
-
-Exchange balances represent assets in the connected wallet. Both dry quotes
-and final preparation use `depositType: ORIGIN_CHAIN`, `refundType: ORIGIN_CHAIN`,
-and `recipientType: DESTINATION_CHAIN`. A NEP-141 execution asset identifier
-identifies the token; it does not mean the wallet has an Intents balance.
-Confidential mode is unavailable for this wallet-funded flow until its separate
-1Click confidentiality contract is supported. Never substitute
-`CONFIDENTIAL_INTENTS` funding for a wallet balance.
-Native NEAR deposits are supported. The MFE rejects other origin-chain deposits
-before confirmation until their chain/token transfer adapters are implemented.
+Exchange balances represent assets in the connected wallet. The MFE chooses the
+funding and refund paths for dry quotes and final preparation. The default is
+`ORIGIN_CHAIN`; supported NEAR routes may use public `INTENTS` after the backend
+advertises support. The recipient stays on the destination chain. A NEP-141
+execution identifier identifies the token. The backend reads any Intents holdings
+and validates the funding plan independently. For the mount and backend wire
+details, see the [wallet swap contract](../src/app/mfe-contracts/README.md#wallet-swap-contract-200).
 The MFE discloses the source wallet and recipient, requests a wallet transfer,
 and tracks settlement through the BFF. Existing Intents-balance callers may
 still sign the provider-generated message and submit it through the backend.

@@ -197,10 +197,22 @@ fields and retain the signer-as-recipient behavior.
 The host exposes foreign-recipient routes only when
 `environment.crossNetworkRecipientIntentSignEnabled` is enabled. Keep it
 disabled until the deployed BFF accepts `recipient` / `recipientType` on both
-quote and prepare requests. Wallet-funded swaps send `depositType: ORIGIN_CHAIN`
-and `refundType: ORIGIN_CHAIN`, including NEP-141 assets. The MFE enables registered NEAR, EVM and TON funding adapters only when the host advertises `walletFundingVersion: '1.0.0'`; unsupported networks fail before confirmation. The prepared execution mode must match the requested funding
-source. The wallet-funded flow must not request confidential Intents custody
-for a wallet balance.
+quote and prepare requests. The MFE may select public `INTENTS` funding and
+refunds for supported NEAR routes when the optional
+`getIntentsFundingVersion({ signal })` service returns `'1.0.0'`. The host
+returns this version only when `GET /api/v1/swaps/policy` advertises compatible
+funding preparation and top-up status support. An absent or unsupported version,
+or a wallet without a reported signing key, keeps the existing `ORIGIN_CHAIN`
+behavior. The MFE sends its active NEAR signer public key with
+`intentsFundingVersion: '1.0.0'`. The backend checks the key
+against the Verifier before preparing any shortfall deposit. The host relays
+`checkIntentsTopUp` with the transaction hash through the authenticated original
+preparation's status endpoint, independently of quote availability. The MFE
+waits for reconciliation before requesting another quote.
+Legacy requests without the field keep their existing preparation semantics.
+The MFE presents a separate top-up confirmation only when needed. The prepared
+execution mode must match the requested funding source. The wallet-funded flow
+must not request confidential Intents custody for a wallet balance.
 
 Host files:
 
@@ -244,8 +256,9 @@ infer Intents custody from a token identifier.
 
 The MFE calls the prepare port for the final `dry: false` package, rejects
 results whose amount/account/auth context does not match the immutable intent,
-and ignores any response that is not from its latest request. It owns quote
-expiry, refreshed-output disclosure, slippage-bound reconfirmation, and
+and ignores responses from superseded requests. Home opens review from the
+current preview, and final funding authorization comes from the backend preparation.
+The MFE owns quote expiry, refreshed-output disclosure, slippage-bound reconfirmation, and
 single-flight submission. `intent_sign` packages use `signSwap` followed by
 `submitSwap`. Wallet-funded `deposit_address` packages use `depositSwap` on
 explicit confirmation. Both routes use the backend's stored preparation ID for
