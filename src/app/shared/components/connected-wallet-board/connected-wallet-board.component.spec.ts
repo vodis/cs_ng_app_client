@@ -188,9 +188,7 @@ describe('shared active wallet details', () => {
     expect(panel).not.toContain('Placeholder mock data');
     expect(panel).not.toContain('Stabilize ~20% of NEAR');
     expect(
-      fixture.nativeElement.querySelector(
-        '.connected-wallet-board__review-btn'
-      )
+      fixture.nativeElement.querySelector('.connected-wallet-board__review-btn')
     ).toBeNull();
   });
 
@@ -253,6 +251,37 @@ describe('shared active wallet details', () => {
     fixture.detectChanges();
     expect(text()).toContain('No balance on this wallet detected');
   });
+
+  it('clears the previous valuation while loading another wallet and ignores late results after logout', fakeAsync(() => {
+    tick();
+    expect(fixture.componentInstance.rows[0]?.usdValue).toBe(12.5);
+    let finish: (snapshot: PortfolioSnapshot) => void = () => undefined;
+    loadPortfolio.and.returnValue(
+      new Promise<PortfolioSnapshot>(resolve => {
+        finish = resolve;
+      })
+    );
+    state.next({
+      ...state.value,
+      wallet: { ...wallet, id: 'bob', address: 'bob.near' },
+    });
+    balances.next({
+      ...balances.value,
+      account: 'bob.near',
+      rows: [{ ...row, walletId: 'bob', walletAddress: 'bob.near' }],
+    });
+    expect(fixture.componentInstance.rows[0]?.usdValue).toBeNull();
+    expect(fixture.componentInstance.rows[0]?.market.priceUsd).toBe(0);
+    state.next({
+      ...state.value,
+      wallet: undefined,
+      network: undefined,
+      presence: 'guest',
+    });
+    finish(portfolioSnapshot({ totalValue: '99' }));
+    tick();
+    expect(fixture.componentInstance.totalWalletValueLabel).not.toContain('99');
+  }));
 
   it('shows Price unavailable instead of $0.00 when balance load fails empty', () => {
     balances.next({
@@ -383,7 +412,9 @@ describe('shared active wallet details', () => {
     });
     tick();
     fixture.detectChanges();
-    const rows = fixture.componentInstance.rows.filter(r => r.symbol === 'USDC');
+    const rows = fixture.componentInstance.rows.filter(
+      r => r.symbol === 'USDC'
+    );
     expect(rows).toHaveSize(2);
     expect(rows.map(r => r.market.priceUsd).sort()).toEqual([0.999, 1]);
     expect(rows.map(r => r.usdValue).sort()).toEqual([10, 19.98]);

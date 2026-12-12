@@ -19,7 +19,7 @@ const EVM_BLOCKCHAINS = new Set([
   'hypercore',
 ]);
 
-const CHAIN_ID_TO_BLOCKCHAIN: Record<number, string> = {
+export const CHAIN_ID_TO_BLOCKCHAIN: Readonly<Record<number, string>> = {
   2741: 'abs',
   1: 'eth',
   10: 'op',

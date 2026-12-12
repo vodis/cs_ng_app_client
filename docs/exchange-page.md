@@ -80,13 +80,12 @@ dry quote and review intent payloads.
 
 ### Market panel
 
-The market panel supports Price, Volume, and Liquidity views and the `1H`, `1D`,
-`1W`, `1M`, and `1Y` comparison windows. Default selection is `1W` on first load;
-the user’s chosen window is kept when the pair changes in the same session. The
-host requests the selected `timeframe` from `GET /api/v1/markets/comparison`.
-BFF lookback/granularity guidance: `1M` ≈ 4h points, `1Y` ≈ 1d points. When a
-token has less history than the window, the chart shows available points with a
-short “limited history” note.
+The market panel supports Price, Volume, and Liquidity views. The comparison
+windows are `1H`, `1D`, and `1W`, with `1W` selected on first load. The user's
+chosen window persists when the pair changes in the same session. The host
+requests the selected `timeframe` from `GET /api/v1/markets/comparison`. When
+either token has limited history for the window, the chart labels the partial
+coverage and uses a common starting time for both percentage series.
 
 The relative-performance chart renders the quote-token move minus the base-token
 move. Keep the summary column compact so the chart retains most of the available

@@ -155,10 +155,12 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
       .subscribe(state => {
         this.balances = state;
         this.refreshMarkets(state.rows);
-        // Balance refreshes can change which holdings need valuation.
-        this.refreshPortfolioValuation(true);
+        if (state.status === 'ready' || state.status === 'partial') {
+          this.refreshPortfolioValuation(true);
+        }
       });
     this.destroyRef.onDestroy(() => {
+      this.portfolioRequestId++;
       if (this.autoOpenTimer != null) {
         clearTimeout(this.autoOpenTimer);
       }
@@ -467,15 +469,9 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
     const quantity = balanceQuantity(row);
     const usdValue = parseUsdField(position?.valueUsd ?? null);
     const bffPrice = parseUsdField(position?.priceUsd ?? null);
-    // Prefer BFF asset-specific price so same-ticker holdings stay distinct.
     const market: WalletMarketSnapshot = {
       ...snapshot,
-      priceUsd:
-        bffPrice != null && bffPrice > 0
-          ? bffPrice
-          : this.portfolioStatus === 'ready'
-            ? 0
-            : snapshot.priceUsd,
+      priceUsd: bffPrice != null && bffPrice > 0 ? bffPrice : 0,
     };
 
     return {
@@ -499,32 +495,38 @@ export class ConnectedWalletBoardComponent implements AfterViewInit {
   private portfolioPositionFor(
     balance: WalletBalance
   ): PortfolioPosition | undefined {
-    const positions = this.portfolio?.positions ?? [];
-    return (
-      positions.find(position => position.assetId === balance.assetId) ??
-      positions.find(
-        position =>
-          position.symbol === balance.symbol &&
-          position.walletRef === balance.walletAddress
-      )
+    return this.portfolio?.positions.find(
+      position => position.assetId === balance.assetId
     );
   }
 
   private refreshPortfolioValuation(force = false): void {
     const account = this.account.trim();
-    const network = this.state?.network?.trim() ?? '';
-    if (!account || !network) {
+    const state = this.state;
+    const network = state?.network?.trim() ?? '';
+    if (!state?.wallet || !account || !network) {
+      this.portfolioRequestId++;
       this.portfolio = null;
       this.portfolioStatus = 'idle';
       this.portfolioRequestKey = undefined;
       return;
     }
 
-    const key = `${account}|${network}`;
-    if (!force && key === this.portfolioRequestKey) {
+    const key = JSON.stringify([
+      state.userId,
+      state.sessionId,
+      state.wallet.id,
+      account,
+      network,
+    ]);
+    if (
+      key === this.portfolioRequestKey &&
+      (!force || this.portfolioStatus === 'loading')
+    ) {
       return;
     }
 
+    if (key !== this.portfolioRequestKey) this.portfolio = null;
     this.portfolioRequestKey = key;
     const requestId = ++this.portfolioRequestId;
     this.portfolioStatus = 'loading';

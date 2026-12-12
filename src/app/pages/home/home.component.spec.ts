@@ -601,7 +601,7 @@ describe('HomeComponent market overview', () => {
           symbol: 'USDC',
           points: [
             { time: early, value: 100 },
-            { time: late, value: 110 },
+            { time: late + 86_400, value: 120 },
             { time: end, value: 120 },
           ],
         },
@@ -620,6 +620,11 @@ describe('HomeComponent market overview', () => {
     );
     expect(starts[0]).toBe(late);
     expect(starts[1]).toBe(late);
+    expect(component.comparisonChartSeries[0].points[0].value).toBe(0);
+    expect(component.comparisonChartSeries[1].points[0].value).toBe(0);
+    expect(component.comparisonChartSeries[0].points.at(-1)?.value).toBeCloseTo(
+      9.09
+    );
     expect(component.comparisonHistoryLimitedNote()).toContain(
       'Limited history'
     );

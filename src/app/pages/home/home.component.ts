@@ -3051,9 +3051,23 @@ export class HomeComponent {
       return { base: [], quote: [] };
     }
     const commonStart = Math.max(baseSorted[0].time, quoteSorted[0].time);
+    const baseStart = this.interpolateComparisonValue(baseSorted, commonStart);
+    const quoteStart = this.interpolateComparisonValue(
+      quoteSorted,
+      commonStart
+    );
+    if (baseStart === undefined || quoteStart === undefined) {
+      return { base: [], quote: [] };
+    }
     return {
-      base: baseSorted.filter(point => point.time >= commonStart),
-      quote: quoteSorted.filter(point => point.time >= commonStart),
+      base: [
+        { time: commonStart, value: baseStart },
+        ...baseSorted.filter(point => point.time > commonStart),
+      ],
+      quote: [
+        { time: commonStart, value: quoteStart },
+        ...quoteSorted.filter(point => point.time > commonStart),
+      ],
     };
   }
 
@@ -3268,7 +3282,7 @@ export class HomeComponent {
       return `Line shows ${this.tokenSymbolLabel(this.toToken)} percentage move minus ${this.tokenSymbolLabel(this.fromToken)} percentage move`;
     }
 
-    return `${this.tokenSymbolLabel(this.fromToken)} and ${this.tokenSymbolLabel(this.toToken)} are normalized to 0% at the start of the selected timeframe`;
+    return `${this.tokenSymbolLabel(this.fromToken)} and ${this.tokenSymbolLabel(this.toToken)} are normalized to 0% at the first shared chart time`;
   }
 
   /** Shown when either token covers much less than the selected window. */

@@ -1,4 +1,5 @@
 import { EXCHANGE_TOKEN_ICON_URLS } from './token-avatar.utils';
+import { CHAIN_ID_TO_BLOCKCHAIN } from './network.utils';
 
 const CMC = (id: number) =>
   `https://s2.coinmarketcap.com/static/img/coins/128x128/${id}.png`;
@@ -61,42 +62,21 @@ const NETWORK_ICON_URLS: Record<string, string> = {
   prl: CMC(15669),
 };
 
-/** Matches CHAIN_ID_TO_BLOCKCHAIN in network.utils.ts */
-const EIP155_TO_BLOCKCHAIN: Record<string, string> = {
-  '1': 'eth',
-  '10': 'op',
-  '56': 'bsc',
-  '100': 'gnosis',
-  '137': 'pol',
-  '143': 'monad',
-  '196': 'xlayer',
-  '999': 'hlevm',
-  '2741': 'abs',
-  '4663': 'hood',
-  '8453': 'base',
-  '9745': 'plasma',
-  '42161': 'arb',
-  '43114': 'avax',
-  '534352': 'scroll',
-  '80094': 'bera',
-  '36900': 'adi',
-};
-
 /** Every host-known blockchain key that must resolve to a logo URL. */
 export const NETWORKS_WITH_ICONS: readonly string[] = Object.freeze(
-  Object.keys(NETWORK_ICON_URLS).filter(key => key !== 'ethereum' && key !== 'matic')
+  Object.keys(NETWORK_ICON_URLS).filter(
+    key => key !== 'ethereum' && key !== 'matic'
+  )
 );
 
-export function networkIconUrl(
-  blockchain: string | null | undefined
-): string {
+export function networkIconUrl(blockchain: string | null | undefined): string {
   const key = normalizeBlockchainKey(blockchain);
   if (!key) {
     return '';
   }
   // Only mapped networks get a brand mark — unknown EVM stays neutral
   // (letter initial), never the Ethereum diamond.
-  return NETWORK_ICON_URLS[key] ?? '';
+  return Object.hasOwn(NETWORK_ICON_URLS, key) ? NETWORK_ICON_URLS[key] : '';
 }
 
 export function normalizeBlockchainKey(
@@ -112,7 +92,9 @@ export function normalizeBlockchainKey(
   if (raw.includes(':')) {
     const [ns, reference] = raw.split(':');
     if (ns === 'eip155') {
-      return EIP155_TO_BLOCKCHAIN[reference] || `eip155:${reference}`;
+      return /^[1-9]\d*$/.test(reference)
+        ? (CHAIN_ID_TO_BLOCKCHAIN[Number(reference)] ?? raw)
+        : raw;
     }
     if (ns === 'near') {
       return 'near';
