@@ -82,6 +82,10 @@ class SwapFlowFacadeStub {
 
   public refreshQuotePreview = jasmine.createSpy('refreshQuotePreview');
 
+  public emitState(state: SwapFlowState): void {
+    this.stateSubject.next(state);
+  }
+
   public emitError(error: SwapFlowError): void {
     this.quotePreviewSubject.next(undefined);
     this.errorSubject.next(error);
@@ -2665,7 +2669,7 @@ describe('HomeComponent market overview', () => {
     expect(component.isRecipientPanelOpen).toBeTrue();
   });
 
-  it('shows a no-route response in the recipient dialog and advances after a successful retry', () => {
+  it('advances from Save recipient to confirm without another main-button click', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
@@ -2755,6 +2759,7 @@ describe('HomeComponent market overview', () => {
       })
     );
 
+    swapFlowFacade.emitState('requestingQuote');
     swapFlowFacade.emitQuote({
       amountOut: '1000000',
       amountOutAtomic: '1000000',
@@ -2769,16 +2774,15 @@ describe('HomeComponent market overview', () => {
     });
 
     expect(component.isRecipientPanelOpen).toBeFalse();
-    expect(openReview).toHaveBeenCalled();
+    expect(openReview).toHaveBeenCalledTimes(1);
     expect(openReview.calls.mostRecent().args[0].showRecipientBack).toBeTrue();
   });
 
   it('displays guest quote errors without replacing the connect-wallet action', () => {
-    expectComparisonRequest({
-      base: 'USDC',
-      quote: 'NEAR',
-      timeframe: '1H',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1H'));
+    const timeframe = component.selectedComparisonTimeframe;
+    expectComparisonRequest({ base: 'USDC', quote: 'NEAR', timeframe }).flush(
+      comparisonResponse('USDC', 'NEAR', timeframe)
+    );
     TestBed.inject(SwapFlowFacadeStub).emitError({
       step: 'requestingQuote',
       code: 'ROUTE_UNAVAILABLE',

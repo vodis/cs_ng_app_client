@@ -460,6 +460,7 @@ export class HomeComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(state => {
         this.swapFlowState = state;
+        if (state === 'idle') this.maybeAdvanceFromRecipientToReview();
       });
 
     this.swapFlowFacade.quotePreview$
