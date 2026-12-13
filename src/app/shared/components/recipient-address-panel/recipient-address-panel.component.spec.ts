@@ -40,4 +40,14 @@ describe('RecipientAddressPanelComponent', () => {
     );
     expect(fixture.nativeElement.textContent).toContain('COMING SOON');
   });
+
+  it('announces a quote rejection inside the recipient dialog', () => {
+    component.quoteError = "This pair isn't available right now.";
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+      component.quoteError
+    );
+    expect(root.querySelector('button[type="submit"]')).toBeTruthy();
+  });
 });

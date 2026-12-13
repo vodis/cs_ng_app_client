@@ -239,6 +239,8 @@ export function swapRecoveryMessage(error: SwapFlowError): string {
       return 'No liquidity for this amount. Reduce the amount or choose another token or network.';
     case 'AMOUNT_TOO_LOW':
       return 'This amount is below the route minimum. Increase the amount or choose another token.';
+    case 'ROUTE_UNAVAILABLE':
+      return "This pair isn't available right now. Choose another token or network, or try again later.";
     case 'UNSUPPORTED_ASSET':
     case 'UNSUPPORTED_PAIR':
       return 'This route is unavailable. Choose another token or network.';

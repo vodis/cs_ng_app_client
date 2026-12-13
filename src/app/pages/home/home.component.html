@@ -263,6 +263,9 @@
                 }
               </p>
             }
+            @if (!activeWallet.wallet && quoteError) {
+              <p class="exchange-notice" role="alert">{{ quoteError }}</p>
+            }
             @if (hasSwapAmountEntered()) {
               <p class="swap-limit" aria-live="polite">
                 {{
@@ -716,6 +719,7 @@
       [blockchain]="toToken.blockchain"
       [address]="recipientAddress"
       [destinationMemo]="destinationMemo"
+      [quoteError]="recipientQuoteError"
       (memoSaved)="destinationMemo = $event"
       (addressSaved)="saveRecipientAddress($event)"
       (closeRequested)="closeRecipientPanel()" />
