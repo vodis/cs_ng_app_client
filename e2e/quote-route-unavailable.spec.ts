@@ -80,10 +80,8 @@ test('shows a no-route response in the cross-network recipient dialog', async ({
   await page.goto('/en');
   await page.locator('.swapRow:not(.first) .select').click();
   const picker = page.locator('app-token-select-panel');
-  await picker
-    .getByRole('button', { name: /\bBNB\b.*network \/ asset options/ })
-    .click();
-  await picker.getByRole('button', { name: /BNB Chain/ }).click();
+  await picker.getByRole('button', { name: /\bBNB\b.*\bnetworks?\b/ }).click();
+  await picker.getByRole('button', { name: /^BNB, on BNB Chain/ }).click();
   await page.getByRole('textbox', { name: 'Amount to sell' }).fill('1');
   await page.getByRole('button', { name: 'ENTER A RECIPIENT ADDRESS' }).click();
   const dialog = page.locator('app-recipient-address-panel');
