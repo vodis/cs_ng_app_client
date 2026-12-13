@@ -424,6 +424,38 @@ describe('WalletGatewayBridgeService', () => {
       transactionHash: 'near-transaction-hash',
     });
   }));
+
+  for (const [errorCode, expectedCode] of [
+    ['PREPARE_FAILED', 'PREPARE_FAILED'],
+    ['SUBMIT_FAILED', 'SIGN_FAILED'],
+  ] as const) {
+    it(`reports wallet transaction error ${errorCode} as ${expectedCode}`, fakeAsync(() => {
+      const snapshot = nearSnapshot();
+      mountApi.getSnapshot = jasmine
+        .createSpy('getSnapshot')
+        .and.returnValue(snapshot);
+      service.registerMountApi(mountApi);
+
+      let failure: unknown;
+      void service.runWalletDepositFlow(nearDepositRequest()).catch(error => {
+        failure = error;
+      });
+      service.updateSnapshot({
+        ...snapshot,
+        executionState: 'operating.awaitingSign',
+      });
+      flushMicrotasks();
+
+      service.handleExecutionStateChanged({
+        state: 'operating.signFailed',
+        reason: 'Wallet account changed',
+        errorCode,
+      });
+      flushMicrotasks();
+
+      expect(failure).toEqual(jasmine.objectContaining({ code: expectedCode }));
+    }));
+  }
 });
 
 function nearSnapshot(): WalletConnectionSnapshot {

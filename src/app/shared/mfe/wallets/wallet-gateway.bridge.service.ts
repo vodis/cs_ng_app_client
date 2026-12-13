@@ -143,7 +143,11 @@ export class WalletGatewayBridgeService {
         true
       );
       this.rejectPendingSignature(error);
-      this.rejectPendingTransaction(error);
+      this.rejectPendingTransaction(
+        payload.errorCode === 'PREPARE_FAILED'
+          ? { ...error, code: 'PREPARE_FAILED' }
+          : error
+      );
     }
   }
 

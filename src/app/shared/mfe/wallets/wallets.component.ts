@@ -206,6 +206,8 @@ export class WalletsComponent implements AfterViewInit, OnDestroy {
             walletFundingVersion: '1.0.0',
             getIntentsFundingVersion: ({ signal }) =>
               this.swapApi.getIntentsFundingVersion(signal),
+            checkIntentsFundingEligibility: (input, { signal }) =>
+              this.swapApi.checkIntentsFundingEligibility(input, signal),
             checkIntentsTopUp: (input, { signal }) =>
               this.swapApi.checkIntentsTopUp(input, signal),
             recordSwapOutcome: (id, state) =>

@@ -47,6 +47,11 @@ describe('SwapApiClient', () => {
     },
     traceId: 'trace-execution-1',
   };
+  const intentsSigner = {
+    account: 'alice.near',
+    nearSignerPublicKey: `ed25519:${'A'.repeat(44)}`,
+  };
+  const eligibilityUrl = `${environment.apiUrl}/api/v1/swaps/intents-funding-eligibility`;
 
   beforeEach(() => {
     authProvider = jasmine.createSpyObj<AuthProviderService>(
@@ -142,6 +147,65 @@ describe('SwapApiClient', () => {
     pending.flush({ data: { status: 'CREDITED' } });
     flushMicrotasks();
     expect(status).toBe('CREDITED');
+  }));
+
+  it('checks eligibility for the active Intents key through the authenticated endpoint', fakeAsync(() => {
+    const results: boolean[] = [];
+    for (const eligible of [true, false]) {
+      void client
+        .checkIntentsFundingEligibility(
+          intentsSigner,
+          new AbortController().signal
+        )
+        .then(result => results.push(result));
+      flushMicrotasks();
+      const pending = httpMock.expectOne({
+        method: 'POST',
+        url: eligibilityUrl,
+      });
+      expect(pending.request.headers.get('Authorization')).toBe(
+        'Bearer privy-access-token'
+      );
+      expect(pending.request.body).toEqual(intentsSigner);
+      pending.flush({ data: { eligible } });
+      flushMicrotasks();
+    }
+    expect(results).toEqual([true, false]);
+  }));
+
+  it('rejects an older backend without the Intents eligibility endpoint', fakeAsync(() => {
+    let rejected: unknown;
+    void client
+      .checkIntentsFundingEligibility(
+        intentsSigner,
+        new AbortController().signal
+      )
+      .catch(error => {
+        rejected = error;
+      });
+    flushMicrotasks();
+    httpMock.expectOne(eligibilityUrl).flush(null, {
+      status: 404,
+      statusText: 'Not Found',
+    });
+    flushMicrotasks();
+    expect(rejected).toEqual(jasmine.objectContaining({ status: 404 }));
+  }));
+
+  it('cancels the eligibility check when the wallet request aborts', fakeAsync(() => {
+    const controller = new AbortController();
+    let rejected: unknown;
+    void client
+      .checkIntentsFundingEligibility(intentsSigner, controller.signal)
+      .catch(error => {
+        rejected = error;
+      });
+    flushMicrotasks();
+    const pending = httpMock.expectOne(eligibilityUrl);
+    controller.abort();
+    flushMicrotasks();
+    expect(pending.cancelled).toBeTrue();
+    expect(rejected).toBe(controller.signal.reason);
   }));
 
   it('cancels policy discovery when the wallet request aborts', fakeAsync(() => {

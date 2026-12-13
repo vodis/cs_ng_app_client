@@ -212,10 +212,10 @@ Balance/display identity and execution identity are intentionally separate:
   name. It is never grouped under `NEAR` or combined with native NEAR balances.
 - `PUBLIC_NEAR` remains its own NEP-141 token and is never a native-balance
   fallback.
-- Native NEAR quotes use `nep141:wrap.near` as the provider asset identifier,
-  with `ORIGIN_CHAIN` deposit and refund routing. The wallet sends native NEAR
-  to the prepared 1Click deposit address; it does not sign a transfer from an
-  unfunded Intents account. USDC delivery remains on the destination chain.
+- Native NEAR quotes use `nep141:wrap.near` as the provider asset identifier.
+  The MFE selects `ORIGIN_CHAIN` for direct wallet deposits or public
+  `INTENTS` when the backend supports it and confirms the active signing
+  key's eligibility. The destination asset is delivered on the destination chain.
 - Deposit submission remains pending until provider settlement succeeds. Deploy
   the backend preparation storage change, then wallet settlement tracking,
   then the host routing change. No contract version or schema change is needed.
@@ -246,8 +246,9 @@ refreshes balances. A closed wallet drawer does not mount another balance view.
 Late wallet-list responses cannot overwrite an active primary-wallet mutation.
 
 Review accepts a valid dry-run preview for the authenticated backend-selected
-wallet. The host checks product inputs, source balance freshness, network and
-quote expiry. Quotes do not require a connected or verified browser signer.
+wallet. The host checks product inputs, network and quote expiry. The backend
+checks funds during executable preparation. Quotes do not require a connected
+or verified browser signer.
 There is no separate host **Verify wallet** action or safety-provider gate.
 
 When the user opens review, the MFE reconnects the selected provider if needed,
@@ -303,7 +304,8 @@ is an active wallet link before the MFE asks the wallet to sign.
 Exchange balances represent assets in the connected wallet. The MFE chooses the
 funding and refund paths for dry quotes and final preparation. The default is
 `ORIGIN_CHAIN`; supported NEAR routes may use public `INTENTS` after the backend
-advertises support. The recipient stays on the destination chain. A NEP-141
+advertises support and confirms the active signing key's eligibility. The
+recipient stays on the destination chain. A NEP-141
 execution identifier identifies the token. The backend reads any Intents holdings
 and validates the funding plan independently. For the mount and backend wire
 details, see the [wallet swap contract](../src/app/mfe-contracts/README.md#wallet-swap-contract-200).

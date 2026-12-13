@@ -201,14 +201,19 @@ quote and prepare requests. The MFE may select public `INTENTS` funding and
 refunds for supported NEAR routes when the optional
 `getIntentsFundingVersion({ signal })` service returns `'1.0.0'`. The host
 returns this version only when `GET /api/v1/swaps/policy` advertises compatible
-funding preparation and top-up status support. An absent or unsupported version,
-or a wallet without a reported signing key, keeps the existing `ORIGIN_CHAIN`
-behavior. The MFE sends its active NEAR signer public key with
+funding preparation and top-up status support. The MFE also calls the optional
+`checkIntentsFundingEligibility({ account, nearSignerPublicKey }, { signal })`
+service, which uses authenticated `POST /api/v1/swaps/intents-funding-eligibility`
+and returns the backend's `data.eligible` boolean. The MFE keeps `ORIGIN_CHAIN`
+funding when support or a signing key is unavailable, or when the backend
+does not confirm eligibility. The MFE sends its active NEAR signer public key with
 `intentsFundingVersion: '1.0.0'`. The backend checks the key
 against the Verifier before preparing any shortfall deposit. The host relays
 `checkIntentsTopUp` with the transaction hash through the authenticated original
 preparation's status endpoint, independently of quote availability. The MFE
 waits for reconciliation before requesting another quote.
+The host preserves the wallet's `PREPARE_FAILED` code for transaction
+failures before submission so the MFE can safely offer a retry.
 Legacy requests without the field keep their existing preparation semantics.
 The MFE presents a separate top-up confirmation only when needed. The prepared
 execution mode must match the requested funding source. The wallet-funded flow

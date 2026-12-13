@@ -145,6 +145,37 @@ export class SwapApiClient {
     }>(`${environment.apiUrl}/api/v1/swaps/policy`);
   }
 
+  async checkIntentsFundingEligibility(
+    input: { account: string; nearSignerPublicKey: string },
+    signal: AbortSignal
+  ): Promise<boolean> {
+    signal.throwIfAborted();
+    const response = await firstValueFrom(
+      from(this.authProvider.whenSettled()).pipe(
+        switchMap(() => this.authProvider.getAccessToken()),
+        switchMap(token => {
+          if (!token) throw new Error('No active session');
+          return this.httpClient.post<
+            ApiResponseEnvelope<{ eligible: unknown }>
+          >(
+            `${environment.apiUrl}/api/v1/swaps/intents-funding-eligibility`,
+            input,
+            { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) }
+          );
+        }),
+        timeout(5_000),
+        takeUntil(fromEvent(signal, 'abort'))
+      ),
+      { defaultValue: undefined }
+    );
+    signal.throwIfAborted();
+    if (response?.error) throw response.error;
+    const eligible = response?.data?.eligible;
+    if (typeof eligible !== 'boolean')
+      throw new Error('Invalid NEAR Intents funding eligibility');
+    return eligible;
+  }
+
   requestIndicativePreview(
     input: import('@mfe-contracts/swap-review.types').WalletSwapInput
   ): Observable<SwapQuotePreview> {

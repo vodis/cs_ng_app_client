@@ -136,6 +136,10 @@ export type SwapReviewServices = {
   getIntentsFundingVersion?: (options: {
     signal: AbortSignal;
   }) => Promise<'1.0.0' | undefined>;
+  checkIntentsFundingEligibility?: (
+    input: { account: string; nearSignerPublicKey: string },
+    options: { signal: AbortSignal }
+  ) => Promise<boolean>;
   checkIntentsTopUp?: (
     input: { preparationId: string; transactionHash: string },
     options: { signal: AbortSignal }
