@@ -2705,7 +2705,7 @@ describe('HomeComponent market overview', () => {
     expect(component.isRecipientPanelOpen).toBeTrue();
   });
 
-  it('requests a dry quote with a simulation recipient when none is set', () => {
+  it('requires a fresh wallet quote after saving a recipient during an indicative preview', () => {
     expectComparisonRequest({
       base: 'USDC',
       quote: 'NEAR',
@@ -2717,6 +2717,10 @@ describe('HomeComponent market overview', () => {
     const swapFlowFacade = TestBed.inject(
       SwapFlowFacade
     ) as unknown as SwapFlowFacadeStub;
+    const openReview = spyOn(
+      TestBed.inject(WalletGatewayBridgeService),
+      'openSwapReview'
+    );
     component.crossNetworkRecipientIntentSignEnabled = true;
     walletsService.account.next({
       account: '0x0000000000000000000000000000000000000001',
@@ -2749,13 +2753,37 @@ describe('HomeComponent market overview', () => {
     expect(component.recipientAddress).toBe('');
     expect(swapFlowFacade.watchQuotePreview).toHaveBeenCalledWith(
       jasmine.objectContaining({
-        recipient: 'BYPsjxa3YuZESQz1dKuBw1QSFCSpecsm8nCQhY5xbU1Z',
+        recipient: '',
         account: '0x0000000000000000000000000000000000000001',
       })
     );
+    const preview = {
+      amountOut: '900000',
+      amountOutAtomic: '900000',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      raw: {},
+    };
+    swapFlowFacade.emitQuote({ ...preview, indicative: true });
+
+    expect(component.quotedToAmountDisplay()).toBe('0.9');
     expect(component.needsCrossNetworkRecipientStep()).toBeTrue();
     expect(component.canReviewSwap()).toBeFalse();
     expect(component.primaryActionLabel()).toBe('Enter a recipient address');
+
+    component.submitQuote();
+    expect(component.isRecipientPanelOpen).toBeTrue();
+    const recipient = 'BYPsjxa3YuZESQz1dKuBw1QSFCSpecsm8nCQhY5xbU1Z';
+    component.saveRecipientAddress(recipient);
+
+    expect(swapFlowFacade.watchQuotePreview).toHaveBeenCalledWith(
+      jasmine.objectContaining({ recipient })
+    );
+    expect(component.canReviewSwap()).toBeFalse();
+    expect(openReview).not.toHaveBeenCalled();
+
+    component.closeRecipientPanel();
+    swapFlowFacade.emitQuote(preview);
+    expect(component.canReviewSwap()).toBeTrue();
   });
 
   it('keeps using the connected wallet for same-network dry quotes', () => {
@@ -2835,108 +2863,6 @@ describe('HomeComponent market overview', () => {
     expect(component.primaryActionLabel()).toBe('Enter a recipient address');
     expect(component.isPrimaryActionDisabled()).toBeFalse();
     expect(component.canReviewSwap()).toBeFalse();
-  });
-
-  it('uses BFF-valid TON and Quantus placeholders for dry quotes', () => {
-    expectComparisonRequest({
-      base: 'USDC',
-      quote: 'NEAR',
-      timeframe: '1W',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
-    const walletsService = TestBed.inject(
-      WalletsService
-    ) as unknown as WalletsServiceStub;
-    const swapFlowFacade = TestBed.inject(
-      SwapFlowFacade
-    ) as unknown as SwapFlowFacadeStub;
-    component.crossNetworkRecipientIntentSignEnabled = true;
-    walletsService.account.next({
-      account: '0x0000000000000000000000000000000000000001',
-      chainId: 1,
-    });
-    component.fromToken = {
-      ...component.fromToken,
-      blockchain: 'eth',
-      sourceNetwork: 'eip155:1',
-    };
-    component.amount = '1';
-    component.recipientAddress = '';
-
-    for (const [blockchain, recipient, assetId] of [
-      [
-        'ton',
-        'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c',
-        'nep141:ton.omft.near',
-      ],
-      [
-        'qtc',
-        'qzmTAz3UUw1WGUuVh8nbFmPwcftomduwy6twq6NDR6y9qqtEs',
-        'nep141:qtc.omft.near',
-      ],
-    ] as const) {
-      component.toToken = {
-        assetId,
-        symbol: blockchain.toUpperCase(),
-        name: blockchain,
-        color: '#2f8cff',
-        decimals: 9,
-        blockchain,
-        sourceNetwork: `${blockchain}:mainnet`,
-      };
-      swapFlowFacade.watchQuotePreview.calls.reset();
-      component['refreshSwapQuotePreview']();
-      expect(swapFlowFacade.watchQuotePreview)
-        .withContext(blockchain)
-        .toHaveBeenCalledWith(
-          jasmine.objectContaining({
-            recipient,
-          })
-        );
-      expect(component.recipientAddress).toBe('');
-      expect(component.canReviewSwap()).toBeFalse();
-    }
-  });
-
-  it('falls back to asking for a recipient when the destination format is unknown', () => {
-    expectComparisonRequest({
-      base: 'USDC',
-      quote: 'NEAR',
-      timeframe: '1W',
-    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
-    const walletsService = TestBed.inject(
-      WalletsService
-    ) as unknown as WalletsServiceStub;
-    const swapFlowFacade = TestBed.inject(
-      SwapFlowFacade
-    ) as unknown as SwapFlowFacadeStub;
-    component.crossNetworkRecipientIntentSignEnabled = true;
-    walletsService.account.next({
-      account: '0x0000000000000000000000000000000000000001',
-      chainId: 1,
-    });
-    component.fromToken = {
-      ...component.fromToken,
-      blockchain: 'eth',
-      sourceNetwork: 'eip155:1',
-    };
-    component.toToken = {
-      assetId: 'future:asset',
-      symbol: 'FUT',
-      name: 'Future',
-      color: '#2f8cff',
-      decimals: 6,
-      blockchain: 'future-chain',
-      sourceNetwork: 'future:mainnet',
-    };
-    component.amount = '1';
-    component.recipientAddress = '';
-    swapFlowFacade.watchQuotePreview.calls.reset();
-
-    component['refreshSwapQuotePreview']();
-
-    expect(swapFlowFacade.watchQuotePreview).toHaveBeenCalledWith(undefined);
-    expect(component.needsCrossNetworkRecipientStep()).toBeTrue();
-    expect(component.primaryActionLabel()).toBe('Enter a recipient address');
   });
 
   it('advances from Save recipient to confirm without another main-button click', () => {

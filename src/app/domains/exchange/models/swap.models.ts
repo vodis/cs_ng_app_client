@@ -12,7 +12,7 @@ export type SwapFlowState =
   | 'completed'
   | 'failed';
 
-export type SwapQuotePreview = WalletSwapQuote;
+export type SwapQuotePreview = WalletSwapQuote & { indicative?: true };
 
 export type SwapQuoteRequest = {
   swapType?: 'EXACT_INPUT' | 'EXACT_OUTPUT';

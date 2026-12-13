@@ -424,10 +424,11 @@ requests fail. Symbol-based market snapshots never substitute for an asset price
 
 ### Swap UX and recovery contract
 
-- Guest `POST /api/v1/quotes/preview` is always indicative and dry. The BFF owns
-  its anonymous Intents pricing configuration and returns only amounts and a
-  30-second display lifetime, never a deposit or signing package. Connecting a
-  wallet replaces this estimate with the requested destination delivery quote.
+- `POST /api/v1/quotes/preview` provides indicative prices for guests and
+  connected wallets with a missing cross-network recipient. The BFF uses its
+  anonymous Intents pricing configuration and returns amounts with a 30-second
+  display lifetime. Saving a valid recipient starts a fresh wallet quote for
+  the selected delivery route. Review requires that quote.
 - Quote refresh follows the preview expiry with a five-second safety margin,
   bounded between five and sixty seconds. A successful refresh clears errors;
   pending refreshes and failed refreshes cannot authorize Review.
