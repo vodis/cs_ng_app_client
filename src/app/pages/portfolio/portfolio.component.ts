@@ -69,7 +69,7 @@ export class PortfolioComponent implements OnInit {
   }
 
   /**
-   * Keep in-page section jumps on /…/portfolio#id instead of resolving bare
+   * Keep in-page section jumps on /…/settings#id instead of resolving bare
    * href="#id" against the app base (often /#id).
    */
   scrollToSection(event: Event, sectionId: string): void {

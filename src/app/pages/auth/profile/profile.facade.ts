@@ -7,6 +7,10 @@ import { Router } from '@angular/router';
 import type { AuthPresence } from '@core/auth/auth-presence';
 import { AuthSessionService } from '@core/auth/auth-session.service';
 import type { AuthSession, BackendWallet } from '@core/auth/auth-session.types';
+import {
+  TelemetryGateway,
+  telemetryErrorCategory,
+} from '@core/telemetry/telemetry-gateway.service';
 import { LocalizedRoutingService } from '@core/routing/localized-routing.service';
 import type { LastConnectedWallet } from '@domains/wallet/models/wallet.models';
 import type { ExchangeToken } from '@shared/models/exchange-token.model';
@@ -101,7 +105,8 @@ export class ProfileFacade implements OnDestroy {
     private readonly portfolioApi: PortfolioApiService,
     private readonly activeWallet: ActiveWalletFacade,
     private readonly exchangeAssets: ExchangeAssetsService,
-    private readonly deposits: DepositApiService
+    private readonly deposits: DepositApiService,
+    private readonly telemetry?: TelemetryGateway
   ) {
     this.subscriptions.add(
       this.activeWallet.state$.subscribe(state => {
@@ -291,10 +296,11 @@ export class ProfileFacade implements OnDestroy {
     this.depositInstructions = null;
     this.depositError = '';
     this.depositLoading = false;
-    const wallet = this.authSession.session?.wallets.find(
+    const session = this.authSession.session;
+    const wallet = session?.wallets.find(
       item => item.isPrimary && !item.deletedAt
     );
-    if (!this.addFundsOpen || !wallet || !token.sourceNetwork) {
+    if (!this.addFundsOpen || !session || !wallet || !token.sourceNetwork) {
       this.depositError =
         'Select an active wallet and a supported network to receive funds.';
       return;
@@ -308,15 +314,31 @@ export class ProfileFacade implements OnDestroy {
         wallet.address,
         amount
       );
-      if (generation === this.depositGeneration)
-        this.depositInstructions = instructions;
-    } catch {
-      if (generation === this.depositGeneration)
-        this.depositError =
-          'Deposit instructions are unavailable for this wallet and network. Try again or select another network.';
+      if (!this.isCurrentDeposit(generation, session)) return;
+      this.depositInstructions = instructions;
+      this.telemetry?.track('deposit.started', 'succeeded', {
+        network: token.sourceNetwork,
+      });
+    } catch (error) {
+      if (!this.isCurrentDeposit(generation, session)) return;
+      this.telemetry?.track('deposit.started', 'failed', {
+        network: token.sourceNetwork,
+        error_category: telemetryErrorCategory(error),
+      });
+      this.depositError =
+        'Deposit instructions are unavailable for this wallet and network. Try again or select another network.';
     } finally {
       if (generation === this.depositGeneration) this.depositLoading = false;
     }
+  }
+
+  private isCurrentDeposit(generation: number, session: AuthSession): boolean {
+    const current = this.authSession.session;
+    return (
+      generation === this.depositGeneration &&
+      current?.user.id === session.user.id &&
+      current.user.sessionId === session.user.sessionId
+    );
   }
 
   /** Load / retry depositable assets for the Add Funds drawer. */
@@ -494,7 +516,7 @@ export class ProfileFacade implements OnDestroy {
     return this.router.navigateByUrl(this.loginPath());
   }
 
-  public navigateTo(path: '/' | '/portfolio'): Promise<boolean> {
+  public navigateTo(path: '/' | '/settings'): Promise<boolean> {
     return this.router.navigateByUrl(this.localizedRouting.path(path));
   }
 }

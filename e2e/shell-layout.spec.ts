@@ -82,7 +82,7 @@ test.describe('Shell layout (desktop)', () => {
       page.locator('app-sidebar').getByRole('link', { name: 'Transactions' })
     ).toBeVisible();
     await expect(
-      page.locator('app-sidebar').getByRole('link', { name: 'Portfolio' })
+      page.locator('app-sidebar').getByRole('link', { name: 'Settings' })
     ).toBeVisible();
     await expect(
       page.locator('app-sidebar').getByRole('button', { name: 'Wallets' })

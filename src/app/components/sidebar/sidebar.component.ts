@@ -19,7 +19,6 @@ export type SidebarIcon =
   | 'profile'
   | 'trade'
   | 'transactions'
-  | 'portfolio'
   | 'notifications'
   | 'wallets';
 
@@ -67,12 +66,6 @@ export class SidebarComponent implements OnInit, OnDestroy {
       fallback: 'Transactions',
       url: '/transactions',
       icon: 'transactions',
-    },
-    {
-      name: 'Texts.sidebar-portfolio',
-      fallback: 'Portfolio',
-      url: '/portfolio',
-      icon: 'portfolio',
     },
   ];
 
@@ -149,6 +142,11 @@ export class SidebarComponent implements OnInit, OnDestroy {
     return this.navigationKey(this.router.url) === '/profile';
   }
 
+  public isSettingsRoute(): boolean {
+    const current = this.navigationKey(this.router.url);
+    return current === '/settings' || current.startsWith('/settings/');
+  }
+
   public isActive(item: SidebarLink): boolean {
     const current = this.navigationKey(this.router.url);
     if (item.exact) {
@@ -169,8 +167,6 @@ export class SidebarComponent implements OnInit, OnDestroy {
         return 'swap_horiz';
       case 'transactions':
         return 'history';
-      case 'portfolio':
-        return 'pie_chart';
       case 'notifications':
         return 'notifications';
       case 'wallets':

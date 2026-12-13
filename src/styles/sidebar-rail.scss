@@ -111,12 +111,14 @@ app-sidebar {
 }
 
 .sidebar__link--active,
+.sidebar__action--active,
 .sidebar__link:hover,
 .sidebar__action:hover:not(:disabled) {
   color: var(--primary-text-color);
 }
 
-.sidebar__link--active {
+.sidebar__link--active,
+.sidebar__action--active {
   background: rgb(254 108 0 / 18%);
   box-shadow: inset 0 0 0 1px rgb(254 108 0 / 35%);
 }

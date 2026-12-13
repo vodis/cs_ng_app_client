@@ -44,8 +44,11 @@ describe('TokenSelectPanelComponent', () => {
     fixture.detectChanges();
     expect(emit).not.toHaveBeenCalled();
     expect(buttons().length).toBe(2);
-    expect(buttons()[1].textContent).toContain('ETH_NEAR');
-    expect(buttons()[1].textContent).toContain('eth.near');
+    expect(buttons()[1].textContent).toContain('NEAR');
+    expect(buttons()[1].textContent).not.toContain('ETH_NEAR');
+    expect(
+      element.querySelector('.token-select-panel__contract')?.textContent
+    ).toContain('eth.near');
     buttons()[1].click();
     expect(emit).toHaveBeenCalledOnceWith(nearEth);
   });
@@ -56,7 +59,8 @@ describe('TokenSelectPanelComponent', () => {
     buttons()[0].click();
     fixture.detectChanges();
     expect(emit).not.toHaveBeenCalled();
-    expect(element.textContent).toContain('Select ETH network');
+    expect(element.textContent).toContain('Choose network');
+    expect(element.textContent).toContain('Ethereum');
     buttons()[0].click();
     expect(emit).toHaveBeenCalledOnceWith(eth);
   });
@@ -87,7 +91,8 @@ describe('TokenSelectPanelComponent', () => {
     buttons()[0].click();
     fixture.detectChanges();
     expect(buttons().length).toBe(1);
-    expect(buttons()[0].textContent).toContain('ETH_NEAR');
+    expect(buttons()[0].textContent).toContain('NEAR');
+    expect(buttons()[0].textContent).not.toContain('ETH_NEAR');
   });
   it('scopes incomplete totals and emits the explicitly chosen funding wallet', () => {
     const usdc = { ...nearEth, assetId: 'usdc.near', symbol: 'USDC' };
@@ -124,7 +129,8 @@ describe('TokenSelectPanelComponent', () => {
     fixture.detectChanges();
     expect(buttons()[0].textContent).toContain('1');
     expect(buttons()[0].textContent).not.toContain('Incomplete / last known');
-    expect(buttons()[1].textContent).toContain('Incomplete / last known');
+    expect(buttons()[1].textContent).toContain('Incomplete');
+    expect(buttons()[1].textContent).not.toContain('INCOMPLETE / LAST KNOWN');
     buttons()[0].click();
     fixture.detectChanges();
     expect(element.textContent).toContain('No compatible linked wallet');
@@ -205,10 +211,107 @@ describe('TokenSelectPanelComponent', () => {
     );
     const retry = spyOn(component.retryRequested, 'emit');
     Array.from(element.querySelectorAll('button'))
-      .find(button => button.textContent?.includes('Refresh balances'))
+      .find(button => button.textContent?.trim() === 'Refresh')
       ?.click();
     expect(retry).toHaveBeenCalled();
   });
+
+  it('shows asset header and human network names without internal ids', () => {
+    buttons()[0].click();
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Choose network');
+    expect(element.textContent).toContain('Ethereum');
+    expect(element.textContent).toContain('NEAR');
+    expect(element.textContent).not.toContain('ETH_NEAR');
+    expect(element.textContent).not.toContain('ETH_Ethereum');
+    expect(
+      element.querySelector('.token-select-panel__asset')?.textContent
+    ).toContain('ETH');
+  });
+
+  it('resolves chain marks from the network map without reusing the asset icon', () => {
+    const adiIcon = 'https://cdn.example/adi.png';
+    const adi: ExchangeToken = {
+      symbol: 'ADI',
+      displaySymbol: 'ADI',
+      name: 'ADI',
+      assetId: 'adi',
+      color: '#3366ff',
+      blockchain: 'adi',
+      sourceNetwork: 'eip155:36900',
+      icon: adiIcon,
+    };
+    const adiOnEth: ExchangeToken = {
+      ...adi,
+      assetId: 'adi-eth',
+      blockchain: 'eth',
+      sourceNetwork: 'eip155:1',
+    };
+    const unknownEvm: ExchangeToken = {
+      ...adi,
+      assetId: 'adi-sepolia',
+      blockchain: 'eip155:11155111',
+      sourceNetwork: 'eip155:11155111',
+    };
+    component.tokens = [adi, adiOnEth, unknownEvm];
+    fixture.detectChanges();
+    buttons()[0].click();
+    fixture.detectChanges();
+    expect(component.networkIcon(adi)).toContain('38185.png');
+    expect(component.networkIcon(adi)).not.toBe(adiIcon);
+    expect(component.networkIcon(adiOnEth)).toContain('1027.png');
+    expect(component.networkIcon(unknownEvm)).toBe('');
+    expect(component.networkInitial(unknownEvm)).toBeTruthy();
+  });
+
+  it('keeps destination network rows available while wallet balances load', () => {
+    component.showWalletTokens = true;
+    component.fundingSelection = false;
+    component.walletTokensLoading = true;
+    fixture.detectChanges();
+    buttons()[0].click();
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Choose network');
+    expect(element.querySelectorAll('.token-select-panel__item').length).toBe(
+      2
+    );
+    expect(element.querySelectorAll('.token-select-panel__skeleton').length).toBe(
+      0
+    );
+    expect(
+      element.querySelectorAll('.token-select-panel__balance-loading').length
+    ).toBe(2);
+    expect(element.textContent).toContain('Ethereum');
+    expect(element.textContent).toContain('NEAR');
+  });
+
+  it('renders destination selection, copy, and explorer as siblings', () => {
+    fixture.detectChanges();
+    buttons()[0].click();
+    fixture.detectChanges();
+    const row = Array.from(
+      element.querySelectorAll('.token-select-panel__network-row')
+    ).find(node =>
+      node.querySelector('button[aria-label="Copy contract address"]')
+    ) as HTMLElement;
+    expect(row).toBeTruthy();
+    const selectBtn = row.querySelector(
+      '.token-select-panel__item--network'
+    ) as HTMLButtonElement;
+    const copyBtn = row.querySelector(
+      'button[aria-label="Copy contract address"]'
+    ) as HTMLButtonElement;
+    const explorer = row.querySelector(
+      'a[aria-label="Open in explorer"]'
+    ) as HTMLAnchorElement | null;
+    expect(selectBtn).toBeTruthy();
+    expect(copyBtn).toBeTruthy();
+    expect(selectBtn.contains(copyBtn)).toBeFalse();
+    if (explorer) {
+      expect(selectBtn.contains(explorer)).toBeFalse();
+    }
+  });
+
   it('resets the network step on close and reports empty search/loading/error states', () => {
     component.openGroup(component.groups[0]);
     const close = spyOn(component.closeRequested, 'emit');

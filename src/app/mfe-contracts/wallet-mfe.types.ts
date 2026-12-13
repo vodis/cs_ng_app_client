@@ -132,6 +132,10 @@ export type WalletsMfeCallbacks = {
   onSwapPreviewRefreshRequested?: (payload: { traceId: string }) => void;
   /** Confirm back → host Select recipient (cross-network). Additive. */
   onSwapReviewBackRequested?: (payload: { traceId: string }) => void;
+  /** Result screen — close and stay on exchange for another swap. Additive. */
+  onSwapResultNewSwapRequested?: () => void;
+  /** Result screen — open transactions / Recent Activity. Additive. */
+  onSwapResultViewActivityRequested?: () => void;
 };
 
 export type WalletsMfeMountApi = {

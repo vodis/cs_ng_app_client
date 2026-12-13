@@ -92,7 +92,9 @@
           alt="Account"
           [img]="currentSession.user.avatarUrl || null"
           [label]="currentSession.user.email || 'Account'"
-          [seed]="currentSession.user.id || currentSession.user.email || null" />
+          [seed]="
+            currentSession.user.id || currentSession.user.email || null
+          " />
         <span
           class="sidebar__tooltip sidebar__tooltip--plain"
           aria-hidden="true"
@@ -100,17 +102,23 @@
         >
       </a>
 
-      <button
-        type="button"
+      <a
         class="sidebar__action"
-        aria-label="Settings"
-        title="Settings coming soon"
-        [style.transition-delay]="stagger(menuItems.length + 4)"
-        disabled>
+        [class.sidebar__action--active]="isSettingsRoute()"
+        [routerLink]="path('/settings')"
+        [attr.aria-label]="
+          'Texts.sidebar-settings' | csTranslate: 'Settings'
+        "
+        [attr.title]="'Texts.sidebar-settings' | csTranslate: 'Settings'"
+        [attr.aria-current]="isSettingsRoute() ? 'page' : null"
+        [style.transition-delay]="stagger(menuItems.length + 4)">
         <mat-icon aria-hidden="true" fontSet="material-icons-outlined"
           >settings</mat-icon
         >
-      </button>
+        <span class="sidebar__tooltip" aria-hidden="true">{{
+          'Texts.sidebar-settings' | csTranslate: 'Settings'
+        }}</span>
+      </a>
     </div>
   </div>
 

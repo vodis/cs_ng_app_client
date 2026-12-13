@@ -153,8 +153,8 @@ describe('HeaderComponent', () => {
       '.header__account-link'
     ) as HTMLAnchorElement;
 
-    expect(link.getAttribute('aria-label')).toBe('Portfolio');
-    expect(link.getAttribute('href')).toBe('/en/portfolio');
+    expect(link.getAttribute('aria-label')).toBe('Settings');
+    expect(link.getAttribute('href')).toBe('/en/settings');
     expect(link.classList.contains('header__account-link--icon')).toBeTrue();
     expect(link.querySelector('mat-icon')?.textContent?.trim()).toBe('person');
   });

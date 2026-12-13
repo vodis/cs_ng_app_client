@@ -155,7 +155,7 @@ Flow direction:
   priced holdings. Asset ids and cache metadata stay out of the UI.
 - Legacy `/generate-wallet` links redirect to `/profile`.
 - Sidebar **Profile** opens `/profile`. The header account icon opens
-  `/portfolio` (agent preferences, 2FA/passkey security, sessions, and
+  `/settings` (agent preferences, 2FA/passkey security, sessions, and
   sign-out — balance/holdings UI removed). The header also shows a
   notifications control and a wallets control beside the account icon. Wallets
   opens the existing wallet MFE drawer; notifications remains a UI placeholder
@@ -406,7 +406,7 @@ via `*ngIf` — do not duplicate them in `index.html`.
 | Route              | Guard       | Purpose                                                |
 | ------------------ | ----------- | ------------------------------------------------------ |
 | `/profile`         | `AuthGuard` | Balance hero, onboarding portfolio, activity, wallets  |
-| `/portfolio`       | `AuthGuard` | Agent preferences, 2FA/passkey, sessions (no holdings) |
+| `/settings`        | `AuthGuard` | Agents, security, account (legacy `/portfolio` redirects here) |
 | `/generate-wallet` | `AuthGuard` | Legacy redirect to `/profile`                          |
 | `/terms`           | `TermsGuard` | Scroll-to-agree Terms; requires session, skips if already accepted |
 

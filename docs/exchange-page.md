@@ -81,8 +81,12 @@ dry quote and review intent payloads.
 ### Market panel
 
 The market panel supports Price, Volume, and Liquidity views and the `1H`, `1D`,
-and `1W` comparison windows. The backend comparison contract does not currently
-provide a `1M` window.
+`1W`, `1M`, and `1Y` comparison windows. Default selection is `1W` on first load;
+the user’s chosen window is kept when the pair changes in the same session. The
+host requests the selected `timeframe` from `GET /api/v1/markets/comparison`.
+BFF lookback/granularity guidance: `1M` ≈ 4h points, `1Y` ≈ 1d points. When a
+token has less history than the window, the chart shows available points with a
+short “limited history” note.
 
 The relative-performance chart renders the quote-token move minus the base-token
 move. Keep the summary column compact so the chart retains most of the available
@@ -112,27 +116,33 @@ areas on narrow screens.
 ### Recent activity
 
 The compact home panel (`.activity` → `app-swap-history` with `compact`) and
-the Transactions page (`/transactions` → same component, full list) share one
-component. `/history` redirects to `/transactions`. Desktop uses an aligned
-table (time, pair, paid, received, status, details). At `<= 1100px` (Trade
-Recent activity and Transactions) rows use a dense list: pair + inline
-`paid → received` with status, then time and Details. Settled/refunded meta
-stay behind Details so long lists stay scannable. Desktop keeps the full
-table. The section title matches other panel headings (uppercase): “Recent
-activity” on Trade, “Transactions” on the full page. Refresh is an icon
-control styled like swap settings; it disables and spins while a user-initiated
-fetch is in flight and keeps previously loaded rows visible.
-Empty copy is “No swaps yet” with muted “Your swap history will appear here.”
-Loading and error states include Retry; failed refreshes retain the last loaded
-exchanges and pagination cursor with a stale-status warning.
-Amounts use the shared swap amount formatter. Settled receipt amounts are shown
-when available and labeled separately from quote estimates; refunded amounts
-appear when present. Status labels stay one-to-one with history statuses
-(approval, submission, deposit detected, pending deposit, incomplete deposit,
-processing, completed, refunded, failed, cancelled, unknown). Explorer links
-come from validated settlement receipts. Compact mode links to `/transactions`
-via the orange “View all swaps →” control. Mobile content clearance for the
-home-indicator safe area is owned by the shell main content padding.
+the Exchange history page (`/transactions` → same component, full list) share
+one component. `/history` redirects to `/transactions`. v1 is Exchanges-only
+(no multi-tab product history).
+
+Desktop uses an aligned table (relative time, pair, paid, received, status,
+explorer). At `<= 1100px` rows use a dense card list: pair + inline
+`paid → received` with a status chip, then relative time and explorer. Row
+click opens a right side-modal with full amounts (copyable), recipient,
+reference, refunded amount when present, Check status, and explorer. Display
+amounts cap at 6 fraction digits (tiny non-zero values show `<0.000001`); the
+full precision stays in tooltips and copy actions.
+
+Status chips are coarse product labels: Quoted, Processing, Completed,
+Refunded, Failed. Paid/Received meta still distinguishes Quoted / Sent /
+Expected / Settled under those chips.
+
+Compact mode shows up to 8 latest rows and links to `/transactions` via the
+locale-aware orange “View all →” control. The full page adds a “← Back to Trade”
+link to `/`, status/pair/rows filters (synced to the URL query), Export CSV, and
+cursor pagination (Latest / Older swaps). Section titles: “Recent activity” on
+Trade, “Exchange history” on the full page. Refresh disables and spins while a fetch is in flight and
+keeps previously loaded rows visible. Empty copy is “No swaps yet” with muted
+“Your swap history will appear here.” Loading and error states include Retry;
+failed refreshes retain the last loaded exchanges and pagination cursor with a
+stale-status warning. Explorer links come from validated settlement receipts.
+Mobile content clearance for the home-indicator safe area is owned by the shell
+main content padding.
 
 ## API and asset ownership
 

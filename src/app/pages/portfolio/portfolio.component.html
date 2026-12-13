@@ -2,14 +2,14 @@
   <header class="portfolio-page__header">
     <div>
       <p class="portfolio-page__eyebrow">
-        {{ 'Texts.portfolio-eyebrow' | csTranslate: 'Agents & security' }}
+        {{ 'Texts.settings-eyebrow' | csTranslate: 'Settings' }}
       </p>
       <h1>
-        {{ 'Texts.portfolio-title' | csTranslate: 'Agents & security' }}
+        {{ 'Texts.settings-title' | csTranslate: 'Settings' }}
       </h1>
       <p class="portfolio-page__subtitle">
-        Manage AI agent access, sign-in security, and this account. Holdings
-        stay on Profile.
+        Manage AI agents, sign-in security, and this account. Holdings stay on
+        Profile.
       </p>
     </div>
     <button
@@ -24,7 +24,7 @@
 
   <nav
     class="portfolio-page__nav"
-    aria-label="Portfolio sections"
+    aria-label="Settings sections"
     *ngIf="!loading">
     <a href="#portfolio-ai" (click)="scrollToSection($event, 'portfolio-ai')"
       >AI agents</a

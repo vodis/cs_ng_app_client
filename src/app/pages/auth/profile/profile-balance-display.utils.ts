@@ -1,4 +1,5 @@
 import type { WalletBalance } from '@shared/services/wallet-balances.service';
+import { atomicToDecimal } from '@shared/utils/amount-format.utils';
 import {
   EXCHANGE_TOKEN_ICON_URLS,
   tokenAvatarFallback,
@@ -29,12 +30,35 @@ export function balanceQuantity(balance: WalletBalance): number {
   return 0;
 }
 
+/**
+ * Exact token-unit amount for copy/title. Prefer balanceDecimal; otherwise
+ * convert balanceRaw with asset decimals (BFF may omit balanceDecimal).
+ */
+export function balanceAmountExact(balance: WalletBalance): string {
+  const decimal = balance.balanceDecimal?.trim();
+  if (decimal) {
+    return decimal;
+  }
+
+  const raw = balance.balanceRaw?.trim() ?? '';
+  if (!raw || !/^\d+$/.test(raw)) {
+    return raw;
+  }
+
+  const decimals = balance.decimals;
+  if (!Number.isFinite(decimals) || decimals < 0) {
+    return raw;
+  }
+
+  try {
+    return atomicToDecimal(raw, decimals);
+  } catch {
+    return raw;
+  }
+}
+
 export function balanceQuantityFullLabel(balance: WalletBalance): string {
-  const amount =
-    balance.balanceDecimal && balance.balanceDecimal !== ''
-      ? balance.balanceDecimal
-      : balance.balanceRaw;
-  return `${amount} ${balance.symbol}`;
+  return `${balanceAmountExact(balance)} ${balance.symbol}`;
 }
 
 export function formatTokenBalanceDisplay(balance: WalletBalance): string {

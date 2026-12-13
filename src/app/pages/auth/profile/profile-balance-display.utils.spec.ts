@@ -1,5 +1,6 @@
 import type { WalletBalance } from '@shared/services/wallet-balances.service';
 import {
+  balanceAmountExact,
   balanceQuantityFullLabel,
   compareWalletBalancesByUsd,
   formatBalanceUsdDisplay,
@@ -75,6 +76,32 @@ describe('profile balance display utils', () => {
         })
       )
     ).toBe('2.0928850104625 NEAR');
+  });
+
+  it('converts raw balance with decimals when balanceDecimal is absent', () => {
+    expect(
+      balanceAmountExact(
+        balance({
+          symbol: 'USDC',
+          assetId: 'near:usdc',
+          decimals: 6,
+          balanceRaw: '1000000',
+          balanceDecimal: null,
+        })
+      )
+    ).toBe('1');
+
+    expect(
+      balanceQuantityFullLabel(
+        balance({
+          symbol: 'USDC',
+          assetId: 'near:usdc',
+          decimals: 6,
+          balanceRaw: '1000000',
+          balanceDecimal: null,
+        })
+      )
+    ).toBe('1 USDC');
   });
 
   it('formats USD with dust, zero, and unavailable states', () => {

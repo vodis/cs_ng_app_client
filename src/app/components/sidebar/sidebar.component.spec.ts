@@ -81,14 +81,30 @@ describe('SidebarComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('exposes icon rail destinations including portfolio', () => {
+  it('exposes icon rail destinations without portfolio', () => {
     expect(component.menuItems.map(item => item.fallback)).toEqual([
       'Profile',
       'Trade',
       'Transactions',
-      'Portfolio',
     ]);
-    expect(component.menuItems.map(item => item.url)).toContain('/portfolio');
+    expect(component.menuItems.map(item => item.url)).not.toContain(
+      '/portfolio'
+    );
+  });
+
+  it('wires Settings to /settings instead of a disabled stub', () => {
+    const settings = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        '.sidebar__actions a'
+      ) as NodeListOf<HTMLAnchorElement>
+    ).find(anchor => anchor.getAttribute('href') === '/en/settings');
+    expect(settings).toBeTruthy();
+    expect(settings?.hasAttribute('disabled')).toBeFalse();
+    expect(settings?.getAttribute('aria-label')).toBe('Settings');
+    expect(settings?.getAttribute('title')).toBe('Settings');
+    expect(
+      settings?.querySelector('.sidebar__tooltip')?.textContent?.trim()
+    ).toBe('Settings');
   });
 
   it('renders real nav links in the initial DOM before the reveal', () => {
@@ -96,7 +112,7 @@ describe('SidebarComponent', () => {
     expect(fixture.nativeElement.querySelector('.sidebar__nav')).not.toBeNull();
     expect(
       fixture.nativeElement.querySelectorAll('.sidebar__nav a[href]').length
-    ).toBe(4);
+    ).toBe(3);
     expect(
       fixture.nativeElement.querySelector('.sidebar__logo[href]')
     ).not.toBeNull();

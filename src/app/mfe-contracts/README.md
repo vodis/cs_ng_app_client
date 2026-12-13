@@ -257,6 +257,11 @@ The MFE emits `onSwapReviewBackRequested({ traceId })` so the host can reopen th
 Select recipient step for cross-network swaps without discarding the address.
 Older remotes ignore the flag.
 
+After settlement the MFE shows a result screen (no progress stepper). Additive
+callbacks `onSwapResultNewSwapRequested` and `onSwapResultViewActivityRequested`
+let the host close the drawer and optionally open `/transactions`. Older hosts
+can omit them; the MFE falls back to `onCloseRequested`.
+
 The host remains responsible for the Trade form, shared balance source, dry
 quote cancellation/versioning, and opening/closing the drawer. The MFE orchestrates
 quote requests through the host transport; it does not own prices or token catalogs.

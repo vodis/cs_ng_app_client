@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import {
   ActivatedRouteSnapshot,
   CanActivateFn,
+  RedirectFunction,
   Router,
   UrlTree,
 } from '@angular/router';
@@ -133,4 +134,27 @@ export function preferredLocalePath(path: string): string {
   } catch {
     return localizedPath(path, DEFAULT_LOCALE_SLUG);
   }
+}
+
+/**
+ * Unprefixed legacy redirects that must keep query + fragment
+ * (e.g. `/settings?connect=device#portfolio-ai` → `/pt/settings?…#…`).
+ */
+export function preferredLocaleRedirectTo(path: string): RedirectFunction {
+  return redirectData => {
+    const router = inject(Router);
+    const next = router.parseUrl(preferredLocalePath(path));
+    next.queryParams = { ...redirectData.queryParams };
+    next.fragment = redirectData.fragment;
+    return next;
+  };
+}
+
+/** Locale slug from an absolute navigation URL, if present. */
+export function localeSlugFromUrl(url: string): LocaleSlug | null {
+  const pathOnly = String(url || '')
+    .split(/[?#]/)[0]
+    .trim();
+  const [firstSegment] = pathOnly.split('/').filter(Boolean);
+  return isLocaleSlug(firstSegment) ? firstSegment : null;
 }

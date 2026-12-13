@@ -864,7 +864,7 @@ export class ProfileComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   public async openAnalyzeAi(): Promise<void> {
-    await this.profile.navigateTo('/portfolio');
+    await this.profile.navigateTo('/settings');
   }
 
   public async openSendFunds(): Promise<void> {

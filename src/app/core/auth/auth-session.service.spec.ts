@@ -12,6 +12,7 @@ import type { AuthProviderSnapshot } from '../../mfe-contracts/auth-provider.typ
 import { WalletGatewayBridgeService } from '@shared/mfe/wallets/wallet-gateway.bridge.service';
 import { WalletsService } from '@shared/mfe/wallets/wallets.service';
 import { ProductEventsService } from '@core/product-events/product-events.service';
+import { TelemetryGateway } from '@core/telemetry/telemetry-gateway.service';
 import { LocalizedRoutingService } from '@core/routing/localized-routing.service';
 
 describe('AuthSessionService', () => {
@@ -175,9 +176,69 @@ describe('AuthSessionService', () => {
       wallets: [],
     });
     expect(service.session?.user.id).toBe('account-1');
+    expect(productEvents.record).toHaveBeenCalledTimes(2);
+  }));
+
+  it('uses only the authenticated gateway for a successful passkey sign-in when enabled', fakeAsync(() => {
+    const telemetry = TestBed.inject(TelemetryGateway);
+    spyOnProperty(telemetry, 'handlesLoginEvents').and.returnValue(true);
+    spyOn(telemetry, 'track');
+    spyOn(telemetry, 'trackAuthenticatedLogin');
+
+    void service.login('passkey');
+    flushMicrotasks();
+
+    expect(telemetry.track).toHaveBeenCalledOnceWith(
+      'account.login.passkey',
+      'attempted'
+    );
+    expect(telemetry.trackAuthenticatedLogin).toHaveBeenCalledOnceWith(
+      'account.login.passkey',
+      'provider-token'
+    );
+    expect(productEvents.record).not.toHaveBeenCalled();
+    expect(productEvents.recordFailure).not.toHaveBeenCalled();
+  }));
+
+  it('discards the browser telemetry identity at sign-out', fakeAsync(() => {
+    const telemetry = TestBed.inject(TelemetryGateway);
+    spyOn(telemetry, 'resetAnonymousSession');
+
+    void service.login('email');
+    flushMicrotasks();
+    void service.logout();
+    flushMicrotasks();
+
+    expect(telemetry.resetAnonymousSession).toHaveBeenCalledTimes(1);
+  }));
+
+  it('rotates the telemetry identity before linking a different account', fakeAsync(() => {
+    const telemetry = TestBed.inject(TelemetryGateway);
+    spyOnProperty(telemetry, 'handlesLoginEvents').and.returnValue(true);
+    spyOn(telemetry, 'track');
+    const trackLogin = spyOn(telemetry, 'trackAuthenticatedLogin');
+    spyOn(telemetry, 'resetAnonymousSession');
+
+    void service.login('email');
+    flushMicrotasks();
+    const session = service.session;
+    if (!session) throw new Error('Expected the first session');
+    expect(telemetry.resetAnonymousSession).not.toHaveBeenCalled();
+    trackLogin.calls.reset();
+
+    authProvider.login.and.resolveTo({
+      ...session,
+      user: { ...session.user, id: 'account-2' },
+    });
+    void service.login('email');
+    flushMicrotasks();
+
+    expect(telemetry.resetAnonymousSession).toHaveBeenCalledBefore(trackLogin);
   }));
 
   it('sends and verifies an email code through the account provider', fakeAsync(() => {
+    const telemetry = TestBed.inject(TelemetryGateway);
+    spyOn(telemetry, 'trackAuthenticatedLogin');
     let resolvedSession: unknown;
 
     service.sendEmailCode('user@example.com');
@@ -204,6 +265,11 @@ describe('AuthSessionService', () => {
       wallets: [],
     });
     expect(service.session?.user.authMethod).toBe('email');
+    expect(telemetry.trackAuthenticatedLogin).toHaveBeenCalledOnceWith(
+      'auth.login',
+      'provider-token'
+    );
+    expect(productEvents.record).not.toHaveBeenCalled();
   }));
 
   it('enables passkey through the account provider and updates the session', fakeAsync(() => {
@@ -275,9 +341,9 @@ describe('AuthSessionService', () => {
   it('keeps expired presence after a tab reload when a prior login is known', fakeAsync(() => {
     service.login('email');
     flushMicrotasks();
-    expect(
-      window.sessionStorage.getItem('cs-host.auth-known-session.v1')
-    ).toBe('1');
+    expect(window.sessionStorage.getItem('cs-host.auth-known-session.v1')).toBe(
+      '1'
+    );
 
     TestBed.resetTestingModule();
     authProvider.getAccessToken.and.resolveTo(null);
@@ -778,11 +844,7 @@ describe('AuthSessionService provider restore', () => {
       );
     const walletsService = jasmine.createSpyObj<WalletsService>(
       'WalletsService',
-      [
-        'setAccount',
-        'clearLastConnectedWallet',
-        'hydrateLastConnectedForUser',
-      ]
+      ['setAccount', 'clearLastConnectedWallet', 'hydrateLastConnectedForUser']
     );
     const productEvents = jasmine.createSpyObj<ProductEventsService>(
       'ProductEventsService',
