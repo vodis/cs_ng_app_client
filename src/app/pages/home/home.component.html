@@ -220,7 +220,14 @@
                 <button
                   type="button"
                   class="stat stat--action"
-                  aria-label="Open swap settings"
+                  [class.stat--warning]="!!slippageGuidance"
+                  [attr.aria-label]="
+                    slippageGuidance
+                      ? 'Slippage ' +
+                        slippageLabel() +
+                        ' is too low for this swap. Open swap settings'
+                      : 'Open swap settings'
+                  "
                   (click)="openSlippageSettings()">
                   <span>Slippage</span>
                   <b class="orange">{{ slippageLabel() }} &#9998;</b>
@@ -240,7 +247,14 @@
                 <button
                   type="button"
                   class="stat stat--action"
-                  aria-label="Open swap settings"
+                  [class.stat--warning]="!!slippageGuidance"
+                  [attr.aria-label]="
+                    slippageGuidance
+                      ? 'Slippage ' +
+                        slippageLabel() +
+                        ' is too low for this swap. Open swap settings'
+                      : 'Open swap settings'
+                  "
                   (click)="openSlippageSettings()">
                   <span>Slippage</span>
                   <b class="orange">{{ slippageLabel() }} &#9998;</b>
@@ -273,6 +287,91 @@
                     ? 'Maximum paid: ' + amount + ' ' + fromToken.symbol
                     : 'Minimum received: ' + minimumReceivedLabel()
                 }}
+              </p>
+            }
+
+            @if (slippageGuidance; as guidance) {
+              <div class="slippage-guidance" role="alert" aria-live="assertive">
+                <p class="slippage-guidance__title">
+                  Price moved more than your
+                  {{ slippageGuidancePercent(guidance.currentBps) }} slippage.
+                  @if (guidance.suggestedBps !== undefined) {
+                    This swap needs about
+                    {{ slippageGuidancePercent(guidance.suggestedBps) }}.
+                  }
+                </p>
+                @if (
+                  guidance.suggestedBps !== undefined &&
+                  !suggestedSlippageExceedsMax() &&
+                  slippageGuidanceReceiveLabel()
+                ) {
+                  <p class="slippage-guidance__detail">
+                    Receive at least {{ slippageGuidanceReceiveLabel() }}
+                  </p>
+                }
+                @if (suggestedSlippageExceedsMax()) {
+                  <p class="slippage-guidance__detail">
+                    The required slippage exceeds the maximum allowed ({{
+                      slippageGuidancePercent(maxSlippageBps)
+                    }}). Choose a smaller amount or review your slippage
+                    settings.
+                  </p>
+                }
+                @if (guidance.confirmHigh) {
+                  <p class="slippage-guidance__warning">
+                    High slippage ({{
+                      slippageGuidancePercent(guidance.suggestedBps)
+                    }}) can give you a worse price and exposes the swap to
+                    front-running (MEV / sandwich). Only continue if you accept
+                    this.
+                  </p>
+                }
+                <div class="slippage-guidance__actions">
+                  @if (guidance.confirmHigh) {
+                    <button
+                      #slippageConfirmButton
+                      type="button"
+                      class="slippage-guidance__primary"
+                      (click)="applySuggestedSlippage()">
+                      Confirm
+                      {{ slippageGuidancePercent(guidance.suggestedBps) }}
+                      slippage
+                    </button>
+                    <button
+                      type="button"
+                      class="slippage-guidance__secondary"
+                      (click)="cancelHighSlippageConfirm()">
+                      Cancel
+                    </button>
+                  } @else {
+                    @if (
+                      guidance.suggestedBps !== undefined &&
+                      !suggestedSlippageExceedsMax()
+                    ) {
+                      <button
+                        #slippageApplyButton
+                        type="button"
+                        class="slippage-guidance__primary"
+                        (click)="onSuggestedSlippageClick()">
+                        Set slippage to
+                        {{ slippageGuidancePercent(guidance.suggestedBps) }} and
+                        retry
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="slippage-guidance__secondary"
+                      (click)="openSlippageSettings()">
+                      Slippage settings
+                    </button>
+                  }
+                </div>
+              </div>
+            } @else if (slippageUpdatedNotice) {
+              <p
+                class="slippage-guidance slippage-guidance--success"
+                role="status">
+                {{ slippageUpdatedNotice }}
               </p>
             }
 
