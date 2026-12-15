@@ -395,6 +395,7 @@ export class HomeComponent {
             : undefined;
         this.recipientAddress = '';
         this.destinationMemo = '';
+        this.closeRecipientPanel();
         this.swapFlowFacade.reset();
         this.alignSelectionsToWallet();
         this.refreshSwapQuotePreview();
@@ -444,6 +445,7 @@ export class HomeComponent {
         if (nextFrom) this.fromToken = this.enrichToken(nextFrom);
         if (nextTo) this.toToken = this.enrichToken(nextTo);
         if (changed) {
+          this.closeRecipientPanel();
           this.cancelPendingReview();
           this.swapFlowFacade.watchQuotePreview(undefined);
           this.quotePreview = undefined;
@@ -521,8 +523,9 @@ export class HomeComponent {
       });
 
     this.destroyRef.onDestroy(() => {
-      this.reviewQuote?.cancel();
-      this.reviewBalanceSub?.unsubscribe();
+      this.closeRecipientPanel();
+      this.cancelPendingReview();
+      this.swapFlowFacade.reset();
       this.mobileSwapMarketMq?.removeEventListener(
         'change',
         this.onMobileSwapMarketMqChange
@@ -1233,7 +1236,7 @@ export class HomeComponent {
 
   public slippageReceiveAtLeastLabel(): string {
     const preview = this.quotePreview;
-    if (!preview?.amountOutAtomic) {
+    if (!preview?.amountOutAtomic || preview.indicative) {
       return '';
     }
 
@@ -1975,6 +1978,7 @@ export class HomeComponent {
       this.destinationMemo = '';
     }
 
+    this.closeRecipientPanel();
     this.refreshSwapQuotePreview();
     this.closeTokenSelector();
     this.loadMarketComparison();
@@ -2118,6 +2122,7 @@ export class HomeComponent {
     if (route === this.routeMode()) return;
     const next = this.destinationForRoute(route);
     if (!next) return;
+    this.closeRecipientPanel();
     this.toToken = this.enrichToken(next);
     this.toAmountManual = '';
     this.receiveAmount = '';

@@ -89,6 +89,15 @@ class SwapFlowFacadeStub {
 
   public emitQuote(preview: SwapQuotePreview): void {
     this.quotePreviewSubject.next(preview);
+    this.settleQuote();
+  }
+
+  public emitPendingPreview(preview?: SwapQuotePreview): void {
+    this.stateSubject.next('requestingQuote');
+    this.quotePreviewSubject.next(preview);
+  }
+
+  public settleQuote(): void {
     this.stateSubject.next('idle');
   }
 
@@ -2711,21 +2720,16 @@ describe('HomeComponent market overview', () => {
       quote: 'NEAR',
       timeframe: '1W',
     }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
-    const walletsService = TestBed.inject(
-      WalletsService
-    ) as unknown as WalletsServiceStub;
-    const swapFlowFacade = TestBed.inject(
-      SwapFlowFacade
-    ) as unknown as SwapFlowFacadeStub;
+    const account = '0x0000000000000000000000000000000000000001';
+    const walletsService = TestBed.inject(WalletsServiceStub);
+    const swapFlowFacade = TestBed.inject(SwapFlowFacadeStub);
+    const executableQuote = TestBed.inject(SwapExecutableQuoteCoordinatorStub);
     const openReview = spyOn(
       TestBed.inject(WalletGatewayBridgeService),
       'openSwapReview'
     );
     component.crossNetworkRecipientIntentSignEnabled = true;
-    walletsService.account.next({
-      account: '0x0000000000000000000000000000000000000001',
-      chainId: 1,
-    });
+    walletsService.account.next({ account, chainId: 1 });
     component.fromToken = {
       ...component.fromToken,
       assetId:
@@ -2744,6 +2748,19 @@ describe('HomeComponent market overview', () => {
       blockchain: 'sol',
       sourceNetwork: 'solana:mainnet',
     };
+    TestBed.inject(WalletBalancesServiceStub).balances = [
+      {
+        ...nearBalance(),
+        walletAddress: account,
+        chainType: 'ethereum',
+        network: 'eip155:1',
+        assetId: component.fromToken.assetId,
+        symbol: 'USDC',
+        decimals: 6,
+        balanceRaw: '2000000',
+        source: 'evm_rpc',
+      },
+    ];
     component.amount = '1';
     component.recipientAddress = '';
     swapFlowFacade.watchQuotePreview.calls.reset();
@@ -2752,10 +2769,7 @@ describe('HomeComponent market overview', () => {
 
     expect(component.recipientAddress).toBe('');
     expect(swapFlowFacade.watchQuotePreview).toHaveBeenCalledWith(
-      jasmine.objectContaining({
-        recipient: '',
-        account: '0x0000000000000000000000000000000000000001',
-      })
+      jasmine.objectContaining({ recipient: '', account })
     );
     const preview = {
       amountOut: '900000',
@@ -2770,6 +2784,14 @@ describe('HomeComponent market overview', () => {
     expect(component.canReviewSwap()).toBeFalse();
     expect(component.primaryActionLabel()).toBe('Enter a recipient address');
 
+    fixture.detectChanges();
+    const trade: HTMLElement = fixture.nativeElement;
+    expect(trade.querySelector('.exchange-notice')?.textContent).toContain(
+      'Indicative estimate before destination network fees.'
+    );
+    expect(trade.querySelector('.swap-limit')).toBeNull();
+    expect(component.slippageReceiveAtLeastLabel()).toBe('');
+
     component.submitQuote();
     expect(component.isRecipientPanelOpen).toBeTrue();
     const recipient = 'BYPsjxa3YuZESQz1dKuBw1QSFCSpecsm8nCQhY5xbU1Z';
@@ -2781,9 +2803,90 @@ describe('HomeComponent market overview', () => {
     expect(component.canReviewSwap()).toBeFalse();
     expect(openReview).not.toHaveBeenCalled();
 
-    component.closeRecipientPanel();
-    swapFlowFacade.emitQuote(preview);
+    swapFlowFacade.emitPendingPreview(preview);
+    expect(component.isRecipientPanelOpen).toBeTrue();
+    expect(executableQuote.start).not.toHaveBeenCalled();
+    expect(openReview).not.toHaveBeenCalled();
+
+    swapFlowFacade.settleQuote();
+    expect(component.isRecipientPanelOpen).toBeFalse();
     expect(component.canReviewSwap()).toBeTrue();
+    expect(executableQuote.start).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ recipient })
+    );
+    expect(openReview).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({
+        input: jasmine.objectContaining({ recipient }),
+        showRecipientBack: true,
+      })
+    );
+    fixture.detectChanges();
+    expect(trade.querySelector('.exchange-notice')).toBeNull();
+    expect(trade.querySelector('.swap-limit')?.textContent).toContain(
+      'Minimum received'
+    );
+
+    const resetQuotes = spyOn(swapFlowFacade, 'reset').and.callThrough();
+    fixture.destroy();
+    expect(resetQuotes).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels pending recipient review when switching to the destination network', () => {
+    expectComparisonRequest({
+      base: 'USDC',
+      quote: 'NEAR',
+      timeframe: '1W',
+    }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
+    const account = '0x0000000000000000000000000000000000000001';
+    const recipient = '0x0000000000000000000000000000000000000002';
+    const wallets = TestBed.inject(WalletsServiceStub);
+    const quotes = TestBed.inject(SwapFlowFacadeStub);
+    const executableQuote = TestBed.inject(SwapExecutableQuoteCoordinatorStub);
+    component.crossNetworkRecipientIntentSignEnabled = true;
+    wallets.account.next({ account, chainId: 1 });
+    component.fromToken = {
+      ...component.fromToken,
+      blockchain: 'eth',
+      sourceNetwork: 'eip155:1',
+    };
+    component.toToken = {
+      ...component.toToken,
+      blockchain: 'base',
+      sourceNetwork: 'eip155:8453',
+    };
+    component.exchangeTokens = [
+      {
+        ...component.fromToken,
+        assetId: 'base-usdc',
+        blockchain: 'base',
+        sourceNetwork: 'eip155:8453',
+      },
+      component.toToken,
+    ];
+    component.amount = '1';
+    component.submitQuote();
+    expect(component.isRecipientPanelOpen).toBeTrue();
+    component.saveRecipientAddress(recipient);
+    quotes.emitPendingPreview();
+
+    wallets.account.next({ account, chainId: 8453 });
+    expect(component.recipientAddress).toBe('');
+    expect(quotes.watchQuotePreview).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        recipient: account,
+        network: jasmine.objectContaining({ id: 'eip155:8453' }),
+      })
+    );
+    quotes.emitQuote({
+      amountOut: '1000000',
+      amountOutAtomic: '1000000',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      raw: {},
+    });
+
+    expect(component.canReviewSwap()).toBeTrue();
+    expect(component.isRecipientPanelOpen).toBeFalse();
+    expect(executableQuote.start).not.toHaveBeenCalled();
   });
 
   it('keeps using the connected wallet for same-network dry quotes', () => {
