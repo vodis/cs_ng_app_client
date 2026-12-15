@@ -35,7 +35,7 @@ import {
   TOKEN_PROJECT_MOCKS,
   type TokenProjectMock,
 } from './token-project.mock';
-import { catchError, map, of, Subscription, timer } from 'rxjs';
+import { catchError, EMPTY, map, of, Subscription, timer } from 'rxjs';
 import { ExchangeToken } from '@shared/models/exchange-token.model';
 import {
   SwapFlowFacade,
@@ -75,6 +75,7 @@ import {
 import type { MarketOverviewChartSeries } from '@shared/components/market-overview-chart/market-overview-chart.component';
 import {
   DEFAULT_SLIPPAGE_TOLERANCE_BPS,
+  MAX_SLIPPAGE_TOLERANCE_BPS,
   formatSlippagePercentLabel,
   minimumReceivedAtomic,
   type SwapRouteMode,
@@ -105,6 +106,7 @@ type TokenSelectorSide = 'from' | 'to';
 interface SlippageGuidance {
   currentBps: number;
   suggestedBps: number | undefined;
+  maximumBps?: number;
   confirmHigh: boolean;
 }
 
@@ -335,6 +337,7 @@ export class HomeComponent {
   };
   private walletContextKey = '';
   private activeReviewTraceId = '';
+  private activeReviewGeneration?: number;
   /** Inline guidance after a prepare failed with SLIPPAGE_EXCEEDED. */
   public slippageGuidance?: SlippageGuidance;
   public slippageUpdatedNotice = '';
@@ -494,18 +497,45 @@ export class HomeComponent {
     this.walletsService.swapPrepareFailed
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(({ traceId, error }) => {
-        if (!traceId || traceId !== this.activeReviewTraceId) return;
-        if (error.code !== 'SLIPPAGE_EXCEEDED') return;
+        if (
+          !traceId ||
+          traceId !== this.activeReviewTraceId ||
+          this.reviewGeneration !== this.activeReviewGeneration ||
+          this.walletsService.drawerMode.value !== 'swap-review' ||
+          error.code !== 'SLIPPAGE_EXCEEDED'
+        ) {
+          return;
+        }
         this.activeReviewTraceId = '';
         const details = parseSlippageExceeded(error);
-        this.slippageUpdatedNotice = '';
-        this.slippageGuidance = {
-          currentBps:
-            details?.slippageToleranceBps ?? this.slippageToleranceBps,
-          suggestedBps: suggestSlippageBps(details),
+        const guidance: SlippageGuidance = {
+          currentBps: this.slippageToleranceBps,
+          suggestedBps:
+            details?.slippageToleranceBps === this.slippageToleranceBps
+              ? suggestSlippageBps(details)
+              : undefined,
           confirmHigh: false,
         };
+        this.slippageUpdatedNotice = '';
+        this.slippageGuidance = guidance;
+        this.walletsService.requestClose();
         this.changeDetector.markForCheck();
+
+        if (guidance.suggestedBps === undefined) return;
+        this.executableQuotes
+          .getPolicy()
+          .pipe(
+            catchError(() => EMPTY),
+            takeUntilDestroyed(this.destroyRef)
+          )
+          .subscribe(maximumBps => {
+            if (this.slippageGuidance !== guidance) return;
+            this.slippageGuidance = {
+              ...guidance,
+              maximumBps: Math.min(maximumBps, MAX_SLIPPAGE_TOLERANCE_BPS),
+            };
+            this.changeDetector.markForCheck();
+          });
       });
 
     this.swapFlowFacade.state$
@@ -632,7 +662,7 @@ export class HomeComponent {
       return;
     }
 
-    this.swapFlowFacade.refreshQuotePreview(this.buildSwapInput(amount));
+    this.refreshSwapQuotePreview(true);
   }
 
   public isQuoteLoading(): boolean {
@@ -773,6 +803,7 @@ export class HomeComponent {
     try {
       this.walletGatewayBridge.openSwapReview(intent);
       this.activeReviewTraceId = traceId;
+      this.activeReviewGeneration = this.reviewGeneration;
       this.slippageGuidance = undefined;
       this.slippageUpdatedNotice = '';
       this.walletsService.requestOpen('swap-review');
@@ -1267,43 +1298,28 @@ export class HomeComponent {
     return `${formatted} ${this.tokenSymbolLabel(this.toToken)}`;
   }
 
-  /** "Receive at least …" for the failed quote at the suggested slippage. */
-  public slippageGuidanceReceiveLabel(): string {
-    const suggested = this.slippageGuidance?.suggestedBps;
-    const atomic = this.quotePreview?.amountOutAtomic;
-    if (suggested === undefined || !atomic) {
-      return '';
-    }
-    const minimum = minimumReceivedAtomic(atomic, suggested);
-    if (!minimum) {
-      return '';
-    }
-    const formatted = this.formatSwapAmount(
-      this.fromBaseUnits(minimum, this.tokenDecimals(this.toToken.decimals)),
-      this.receiveDisplayFractionDigits()
-    );
-    return `${formatted} ${this.tokenSymbolLabel(this.toToken)}`;
-  }
-
   public slippageGuidancePercent(bps: number | undefined): string {
     return bps === undefined ? '' : formatSlippagePercentLabel(bps);
   }
 
-  public suggestedSlippageExceedsMax(): boolean {
-    const suggested = this.slippageGuidance?.suggestedBps;
-    return suggested !== undefined && suggested > this.maxSlippageBps;
-  }
-
-  public suggestedSlippageIsHigh(): boolean {
-    const suggested = this.slippageGuidance?.suggestedBps;
-    return suggested !== undefined && suggested >= HIGH_SLIPPAGE_WARNING_BPS;
+  public canApplySuggestedSlippage(): boolean {
+    const guidance = this.slippageGuidance;
+    return (
+      guidance?.suggestedBps !== undefined &&
+      guidance.maximumBps !== undefined &&
+      guidance.suggestedBps <= guidance.maximumBps
+    );
   }
 
   /** Primary guidance action; high suggestions need a second, explicit confirm. */
   public onSuggestedSlippageClick(): void {
     const guidance = this.slippageGuidance;
-    if (!guidance || guidance.suggestedBps === undefined) return;
-    if (this.suggestedSlippageIsHigh() && !guidance.confirmHigh) {
+    if (
+      guidance?.suggestedBps === undefined ||
+      !this.canApplySuggestedSlippage()
+    )
+      return;
+    if (guidance.suggestedBps >= HIGH_SLIPPAGE_WARNING_BPS) {
       this.slippageGuidance = { ...guidance, confirmHigh: true };
       this.changeDetector.detectChanges();
       this.slippageConfirmButton?.nativeElement.focus();
@@ -1320,11 +1336,17 @@ export class HomeComponent {
   }
 
   public applySuggestedSlippage(): void {
-    const suggested = this.slippageGuidance?.suggestedBps;
-    if (suggested === undefined || suggested > this.maxSlippageBps) return;
+    const guidance = this.slippageGuidance;
+    const suggested = guidance?.suggestedBps;
+    if (
+      suggested === undefined ||
+      !this.canApplySuggestedSlippage() ||
+      (suggested >= HIGH_SLIPPAGE_WARNING_BPS && !guidance?.confirmHigh)
+    ) {
+      return;
+    }
     // Re-quotes via refreshSwapQuotePreview, which also clears the guidance.
     this.saveSlippageSettings(suggested);
-    this.slippageGuidance = undefined;
     this.slippageUpdatedNotice = `Slippage updated to ${formatSlippagePercentLabel(suggested)}. Review to continue.`;
     this.changeDetector.markForCheck();
   }
@@ -1829,8 +1851,6 @@ export class HomeComponent {
 
   private refreshSwapQuotePreview(force = false): void {
     this.maxRequestVersion++;
-    this.slippageGuidance = undefined;
-    this.slippageUpdatedNotice = '';
     this.cancelPendingReview();
     const input = this.buildQuotePreviewInput();
 
@@ -2556,6 +2576,8 @@ export class HomeComponent {
 
   private cancelPendingReview(): void {
     this.reviewGeneration += 1;
+    this.slippageGuidance = undefined;
+    this.slippageUpdatedNotice = '';
     this.reviewBalanceSub?.unsubscribe();
     this.reviewBalanceSub = undefined;
     this.reviewQuote?.cancel();

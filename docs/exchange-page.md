@@ -440,16 +440,15 @@ requests fail. Symbol-based market snapshots never substitute for an asset price
   never raw provider prose or an unsupported-network message. The MFE still
   receives the HTTP `status` and body so it can detect wallet authorization
   failures.
-- `SLIPPAGE_EXCEEDED` (details `amountOut`, `minAcceptableOut`,
-  `slippageTolerance` in bps) closes the review drawer and shows an inline
-  warning in the swap card above the primary button (`role="alert"`). The
-  suggested slippage is the shortfall against the implied expected output,
-  `1 - amountOut / (minAcceptableOut / (1 - tolerance))`, plus a 5% relative
-  buffer (minimum 5 bps), rounded up to 0.1%. **Set slippage to X% and retry**
-  saves it and requotes; **Slippage settings** opens the editor. The Slippage
-  stat is highlighted while the warning is active. Suggestions at or above 3%
-  need an explicit confirmation; suggestions above the policy maximum offer only
-  the settings editor.
+- `SLIPPAGE_EXCEEDED` on the active review closes its drawer and shows an inline
+  warning in the swap card. A valid rejection can suggest a setting based on
+  the failed quote's shortfall with a buffer. The quick action is available
+  after the current BFF policy confirms that the suggestion is within both
+  the server and settings editor limits. Suggestions at or above 3% require
+  explicit confirmation.
+  **Set slippage to X% and retry** requests a fresh preview. That preview
+  supplies the amount disclosure and the user still chooses **Review** to
+  request a new executable quote. **Slippage settings** opens the editor.
 - The v2 wallet contract adds optional `swapType` and `amountInAtomic`; omitted
   mode remains exact-input. Host exact-output requires the remote capability
   `exactOutputVersion: '1.0.0'`, including again when opening review.

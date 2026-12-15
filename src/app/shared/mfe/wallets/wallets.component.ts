@@ -408,7 +408,10 @@ export class WalletsComponent implements AfterViewInit, OnDestroy {
         return result;
       })
       .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'AbortError') {
+        if (
+          signal.aborted ||
+          (error instanceof DOMException && error.name === 'AbortError')
+        ) {
           throw error;
         }
 
@@ -417,16 +420,14 @@ export class WalletsComponent implements AfterViewInit, OnDestroy {
           error,
           'Swap preparation failed.'
         );
-        this.ngZone.run(() => {
-          this.walletsService.publishSwapPrepareFailed({
-            traceId: request.traceId,
-            error: flowError,
-          });
-          // Slippage is fixed in the swap card, so close the review drawer.
-          if (flowError.code === 'SLIPPAGE_EXCEEDED') {
-            this.walletsService.requestClose();
-          }
-        });
+        if (flowError.code === 'SLIPPAGE_EXCEEDED') {
+          this.ngZone.run(() =>
+            this.walletsService.publishSwapPrepareFailed({
+              traceId: request.traceId,
+              error: flowError,
+            })
+          );
+        }
 
         // Keep `status`/`error` — the MFE inspects them (e.g. 403 not authorized).
         throw Object.assign(

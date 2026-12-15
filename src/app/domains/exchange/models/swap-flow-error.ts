@@ -1,5 +1,4 @@
 import type { ApiErrorEnvelope } from '@mfe-contracts/api-envelope';
-import { formatSlippagePercentLabel } from '@shared/components/slippage-settings-panel/slippage-settings.utils';
 import type { SwapFlowError, SwapFlowState } from './swap.models';
 
 type BaseSwapErrorInput = {
@@ -244,13 +243,14 @@ export interface SlippageExceededDetails {
   slippageToleranceBps: number;
 }
 
-function parsePositiveInteger(value: unknown): bigint | undefined {
+function parseUnsignedInteger(value: unknown): bigint | undefined {
   if (typeof value === 'number') {
-    return Number.isSafeInteger(value) && value > 0 ? BigInt(value) : undefined;
+    return Number.isSafeInteger(value) && value >= 0
+      ? BigInt(value)
+      : undefined;
   }
   if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    const parsed = BigInt(value.trim());
-    return parsed > 0n ? parsed : undefined;
+    return BigInt(value.trim());
   }
   return undefined;
 }
@@ -263,14 +263,16 @@ export function parseSlippageExceeded(
     return undefined;
   }
 
-  const amountOut = parsePositiveInteger(error.details['amountOut']);
-  const minAcceptableOut = parsePositiveInteger(
+  const amountOut = parseUnsignedInteger(error.details['amountOut']);
+  const minAcceptableOut = parseUnsignedInteger(
     error.details['minAcceptableOut']
   );
-  const tolerance = parsePositiveInteger(error.details['slippageTolerance']);
+  const tolerance = parseUnsignedInteger(error.details['slippageTolerance']);
   if (
     amountOut === undefined ||
+    amountOut === 0n ||
     minAcceptableOut === undefined ||
+    amountOut >= minAcceptableOut ||
     tolerance === undefined ||
     tolerance >= BPS_DENOMINATOR
   ) {
@@ -303,7 +305,7 @@ export function suggestSlippageBps(
   const { amountOut, minAcceptableOut, slippageToleranceBps } = details;
   if (
     amountOut <= 0n ||
-    minAcceptableOut <= 0n ||
+    amountOut >= minAcceptableOut ||
     !Number.isInteger(slippageToleranceBps) ||
     slippageToleranceBps < 0 ||
     slippageToleranceBps >= Number(BPS_DENOMINATOR)
@@ -319,19 +321,7 @@ export function suggestSlippageBps(
   const withRelative = (required * 105n + 99n) / 100n;
   const buffered = withMinimum > withRelative ? withMinimum : withRelative;
 
-  const rounded = Math.min(roundUpToStep(buffered), Number(BPS_DENOMINATOR));
-  return rounded > slippageToleranceBps
-    ? rounded
-    : roundUpToStep(tolerance + 1n);
-}
-
-function slippageExceededMessage(error: SwapFlowError): string {
-  const details = parseSlippageExceeded(error);
-  const suggested = suggestSlippageBps(details);
-  if (details && suggested !== undefined) {
-    return `Price moved more than your ${formatSlippagePercentLabel(details.slippageToleranceBps)} slippage. This swap needs about ${formatSlippagePercentLabel(suggested)}.`;
-  }
-  return 'Price moved more than your slippage allows. Increase slippage and try again.';
+  return Math.min(roundUpToStep(buffered), Number(BPS_DENOMINATOR));
 }
 
 function knownRecoveryMessage(error: SwapFlowError): string | undefined {
@@ -364,7 +354,7 @@ function knownRecoveryMessage(error: SwapFlowError): string | undefined {
     case 'SLIPPAGE_OUT_OF_RANGE':
       return 'Your slippage setting is outside the allowed range. Adjust slippage in swap settings and try again.';
     case 'SLIPPAGE_EXCEEDED':
-      return slippageExceededMessage(error);
+      return 'The quote exceeds your slippage setting. Refresh the quote or open swap settings.';
     case 'ONE_CLICK_UPSTREAM_ERROR':
     case 'HTTP_502':
     case 'HTTP_503':

@@ -31,7 +31,7 @@ describe('WalletsComponent prepareSwap', () => {
     );
   });
 
-  it('publishes, closes the drawer and rethrows a friendly slippage message', async () => {
+  it('publishes a slippage failure for the owning page and preserves the HTTP details', async () => {
     const body = {
       code: 'SLIPPAGE_EXCEEDED',
       message: 'Best quote exceeds the requested slippage tolerance',
@@ -41,7 +41,7 @@ describe('WalletsComponent prepareSwap', () => {
         slippageTolerance: 50,
       },
     };
-    prepare.and.rejectWith({ status: 422, error: body });
+    prepare.and.rejectWith({ status: 400, error: body });
 
     const error = await component
       .prepareSwap(request, new AbortController().signal)
@@ -52,10 +52,10 @@ describe('WalletsComponent prepareSwap', () => {
 
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe(
-      'Price moved more than your 0.5% slippage. This swap needs about 2.1%.'
+      'The quote exceeds your slippage setting. Refresh the quote or open swap settings.'
     );
     expect(error).toEqual(
-      jasmine.objectContaining({ status: 422, error: body })
+      jasmine.objectContaining({ status: 400, error: body })
     );
     expect('code' in (error as object)).toBeFalse();
     expect(publishSwapPrepareFailed).toHaveBeenCalledTimes(1);
@@ -65,10 +65,10 @@ describe('WalletsComponent prepareSwap', () => {
     };
     expect(payload.traceId).toBe('trace-1');
     expect(payload.error.code).toBe('SLIPPAGE_EXCEEDED');
-    expect(requestClose).toHaveBeenCalledTimes(1);
+    expect(requestClose).not.toHaveBeenCalled();
   });
 
-  it('publishes other errors with a friendly message and keeps the drawer open', async () => {
+  it('gives other errors friendly copy and keeps them within the review', async () => {
     const body = {
       code: 'SWAP_WALLET_NOT_AUTHORIZED',
       message: 'raw provider text',
@@ -87,7 +87,7 @@ describe('WalletsComponent prepareSwap', () => {
     expect(error).toEqual(
       jasmine.objectContaining({ status: 403, error: body })
     );
-    expect(publishSwapPrepareFailed).toHaveBeenCalledTimes(1);
+    expect(publishSwapPrepareFailed).not.toHaveBeenCalled();
     expect(requestClose).not.toHaveBeenCalled();
   });
 
@@ -103,6 +103,25 @@ describe('WalletsComponent prepareSwap', () => {
       );
 
     expect(error).toBe(abort);
+    expect(publishSwapPrepareFailed).not.toHaveBeenCalled();
+    expect(requestClose).not.toHaveBeenCalled();
+  });
+
+  it('ignores a slippage rejection after the review was aborted', async () => {
+    const controller = new AbortController();
+    const failure = {
+      status: 400,
+      error: {
+        code: 'SLIPPAGE_EXCEEDED',
+        message: 'Best quote exceeds the requested slippage tolerance',
+      },
+    };
+    prepare.and.rejectWith(failure);
+
+    const result = component.prepareSwap(request, controller.signal);
+    controller.abort();
+
+    await expectAsync(result).toBeRejectedWith(failure);
     expect(publishSwapPrepareFailed).not.toHaveBeenCalled();
     expect(requestClose).not.toHaveBeenCalled();
   });

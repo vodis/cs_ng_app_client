@@ -16,6 +16,7 @@
           class="panel swapPanel swapMarketFlip__face swapMarketFlip__face--front"
           #swapMarketFlipFront
           [class.swapPanel--foreign]="isForeignDestination()"
+          [class.swapPanel--slippage-guidance]="slippageGuidance"
           [attr.inert]="
             isMobileSwapMarketLayout && showMobileMarketFace ? '' : null
           "
@@ -291,30 +292,22 @@
             }
 
             @if (slippageGuidance; as guidance) {
-              <div class="slippage-guidance" role="alert" aria-live="assertive">
-                <p class="slippage-guidance__title">
-                  Price moved more than your
+              <div class="slippage-guidance">
+                <p class="slippage-guidance__title" role="alert">
+                  The quote exceeds your
                   {{ slippageGuidancePercent(guidance.currentBps) }} slippage.
-                  @if (guidance.suggestedBps !== undefined) {
-                    This swap needs about
-                    {{ slippageGuidancePercent(guidance.suggestedBps) }}.
-                  }
                 </p>
                 @if (
+                  guidance.maximumBps !== undefined &&
                   guidance.suggestedBps !== undefined &&
-                  !suggestedSlippageExceedsMax() &&
-                  slippageGuidanceReceiveLabel()
+                  guidance.suggestedBps > guidance.maximumBps
                 ) {
                   <p class="slippage-guidance__detail">
-                    Receive at least {{ slippageGuidanceReceiveLabel() }}
-                  </p>
-                }
-                @if (suggestedSlippageExceedsMax()) {
-                  <p class="slippage-guidance__detail">
-                    The required slippage exceeds the maximum allowed ({{
-                      slippageGuidancePercent(maxSlippageBps)
-                    }}). Choose a smaller amount or review your slippage
-                    settings.
+                    The suggested setting of
+                    {{ slippageGuidancePercent(guidance.suggestedBps) }}
+                    exceeds the allowed maximum of
+                    {{ slippageGuidancePercent(guidance.maximumBps) }}. Try a
+                    smaller amount or a different route.
                   </p>
                 }
                 @if (guidance.confirmHigh) {
@@ -344,10 +337,7 @@
                       Cancel
                     </button>
                   } @else {
-                    @if (
-                      guidance.suggestedBps !== undefined &&
-                      !suggestedSlippageExceedsMax()
-                    ) {
+                    @if (canApplySuggestedSlippage()) {
                       <button
                         #slippageApplyButton
                         type="button"

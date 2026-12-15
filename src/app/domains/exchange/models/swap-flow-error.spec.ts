@@ -179,7 +179,7 @@ describe('slippage exceeded guidance', () => {
     const flowError = toSwapFlowError(
       'requestingQuote',
       {
-        status: 422,
+        status: 400,
         error: {
           code: 'SLIPPAGE_EXCEEDED',
           message: 'Best quote exceeds the requested slippage tolerance',
@@ -215,7 +215,7 @@ describe('slippage exceeded guidance', () => {
     ).toBeUndefined();
     expect(
       parseSlippageExceeded(
-        slippageError({ ...bugDetails, slippageTolerance: 0 })
+        slippageError({ ...bugDetails, amountOut: bugDetails.minAcceptableOut })
       )
     ).toBeUndefined();
     expect(
@@ -229,6 +229,16 @@ describe('slippage exceeded guidance', () => {
     expect(
       suggestSlippageBps(parseSlippageExceeded(slippageError(bugDetails)))
     ).toBe(210);
+  });
+
+  it('accepts zero tolerance from the backend', () => {
+    expect(
+      suggestSlippageBps(
+        parseSlippageExceeded(
+          slippageError({ ...bugDetails, slippageTolerance: 0 })
+        )
+      )
+    ).toBe(160);
   });
 
   it('returns undefined without details', () => {
@@ -245,33 +255,30 @@ describe('slippage exceeded guidance', () => {
     ).toBe(10_000);
   });
 
-  it('steps above the current tolerance when the shortfall is not above it', () => {
+  it('offers no increase when the quoted output meets the minimum', () => {
     expect(
       suggestSlippageBps({
         amountOut: 200n,
         minAcceptableOut: 100n,
         slippageToleranceBps: 50,
       })
-    ).toBe(60);
+    ).toBeUndefined();
     expect(
       suggestSlippageBps({
         amountOut: 100n,
         minAcceptableOut: 100n,
         slippageToleranceBps: 55,
       })
-    ).toBe(60);
+    ).toBeUndefined();
   });
 
   it('exposes the high-slippage threshold', () => {
     expect(HIGH_SLIPPAGE_WARNING_BPS).toBe(300);
   });
 
-  it('explains slippage failures with the suggestion when details parse', () => {
+  it('gives a neutral recovery action for rejected quotes', () => {
     expect(swapRecoveryMessage(slippageError(bugDetails))).toBe(
-      'Price moved more than your 0.5% slippage. This swap needs about 2.1%.'
-    );
-    expect(swapRecoveryMessage(slippageError(undefined))).toBe(
-      'Price moved more than your slippage allows. Increase slippage and try again.'
+      'The quote exceeds your slippage setting. Refresh the quote or open swap settings.'
     );
   });
 

@@ -101,7 +101,7 @@ export class WalletsService {
   public swapPreviewRefreshRequested = new BehaviorSubject<string | undefined>(
     undefined
   );
-  /** Emitted when the host-provided prepare call fails (not on abort). */
+  /** Emitted when the current prepare call is rejected by the slippage policy. */
   public swapPrepareFailed = new Subject<{
     traceId: string;
     error: SwapFlowError;
