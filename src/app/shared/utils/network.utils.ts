@@ -152,7 +152,8 @@ export function recipientAddressError(
         address
       );
   else if (blockchain === 'qtc')
-    valid = /^q[1-9A-HJ-NP-Za-km-z]{48}$/.test(address);
+    // Quantus SS58 prefix 189 — addresses are always `qz` + 47 base58 chars.
+    valid = /^qz[1-9A-HJ-NP-Za-km-z]{47}$/.test(address);
   else if (blockchain === 'doge')
     valid = /^[DA9][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(address);
   else if (blockchain === 'zec')

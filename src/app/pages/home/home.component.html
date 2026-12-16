@@ -262,18 +262,25 @@
                   wallet for a final quote.
                 }
               </p>
+            } @else if (quotePreview?.indicative) {
+              <p class="exchange-notice">
+                Indicative estimate before destination network fees. Enter a
+                recipient for a delivery quote.
+              </p>
             }
             @if (!activeWallet.wallet && quoteError) {
               <p class="exchange-notice" role="alert">{{ quoteError }}</p>
             }
             @if (hasSwapAmountEntered()) {
-              <p class="swap-limit" aria-live="polite">
-                {{
-                  swapType === 'EXACT_OUTPUT'
-                    ? 'Maximum paid: ' + amount + ' ' + fromToken.symbol
-                    : 'Minimum received: ' + minimumReceivedLabel()
-                }}
-              </p>
+              @if (quotePreview && !quotePreview.indicative) {
+                <p class="swap-limit" aria-live="polite">
+                  {{
+                    swapType === 'EXACT_OUTPUT'
+                      ? 'Maximum paid: ' + amount + ' ' + fromToken.symbol
+                      : 'Minimum received: ' + minimumReceivedLabel()
+                  }}
+                </p>
+              }
             }
 
             <button

@@ -395,6 +395,7 @@ export class HomeComponent {
             : undefined;
         this.recipientAddress = '';
         this.destinationMemo = '';
+        this.closeRecipientPanel();
         this.swapFlowFacade.reset();
         this.alignSelectionsToWallet();
         this.refreshSwapQuotePreview();
@@ -444,6 +445,7 @@ export class HomeComponent {
         if (nextFrom) this.fromToken = this.enrichToken(nextFrom);
         if (nextTo) this.toToken = this.enrichToken(nextTo);
         if (changed) {
+          this.closeRecipientPanel();
           this.cancelPendingReview();
           this.swapFlowFacade.watchQuotePreview(undefined);
           this.quotePreview = undefined;
@@ -521,8 +523,9 @@ export class HomeComponent {
       });
 
     this.destroyRef.onDestroy(() => {
-      this.reviewQuote?.cancel();
-      this.reviewBalanceSub?.unsubscribe();
+      this.closeRecipientPanel();
+      this.cancelPendingReview();
+      this.swapFlowFacade.reset();
       this.mobileSwapMarketMq?.removeEventListener(
         'change',
         this.onMobileSwapMarketMqChange
@@ -615,7 +618,8 @@ export class HomeComponent {
     return Boolean(
       this.activeWallet.canRequestSwap &&
       preview &&
-      input &&
+      !preview.indicative &&
+      input?.recipient &&
       /^\d+$/.test(preview.amountOutAtomic) &&
       !/^0+$/.test(preview.amountOutAtomic) &&
       Date.parse(preview.expiresAt) > Date.now() &&
@@ -654,9 +658,10 @@ export class HomeComponent {
       return false;
     }
     // Missing cross-network recipient is an actionable CTA, not a disabled error.
+    // The recipient picker stays available while the indicative quote loads.
     if (this.needsCrossNetworkRecipientStep()) {
       const amount = this.requestedAmount();
-      return !amount || /^0+$/.test(amount) || this.isQuoteLoading();
+      return !amount || /^0+$/.test(amount);
     }
     return !this.canReviewSwap() && !this.canRetryQuote();
   }
@@ -1025,6 +1030,12 @@ export class HomeComponent {
   }
 
   public primaryActionLabel(): string {
+    if (this.activeWallet.wallet && this.needsCrossNetworkRecipientStep()) {
+      const amount = this.requestedAmount();
+      if (amount && !/^0+$/.test(amount)) {
+        return 'Enter a recipient address';
+      }
+    }
     if (!this.activeWallet.wallet) {
       return this.activeWallet.presence === 'expired'
         ? this.activeWallet.reason
@@ -1037,13 +1048,6 @@ export class HomeComponent {
     const action = this.quotePreview?.action;
     if (action && !action.supported && action.label) {
       return action.label;
-    }
-
-    if (this.needsCrossNetworkRecipientStep()) {
-      const amount = this.requestedAmount();
-      if (amount && !/^0+$/.test(amount)) {
-        return 'Enter a recipient address';
-      }
     }
 
     const blocking = this.primaryActionBlockingMessage();
@@ -1232,7 +1236,7 @@ export class HomeComponent {
 
   public slippageReceiveAtLeastLabel(): string {
     const preview = this.quotePreview;
-    if (!preview?.amountOutAtomic) {
+    if (!preview?.amountOutAtomic || preview.indicative) {
       return '';
     }
 
@@ -1761,7 +1765,11 @@ export class HomeComponent {
     )
       return undefined;
 
-    if (this.activeWallet.wallet && this.recipientValidationError())
+    if (
+      this.activeWallet.wallet &&
+      !this.needsCrossNetworkRecipientStep() &&
+      this.recipientValidationError()
+    )
       return undefined;
 
     const amount = this.requestedAmount();
@@ -1974,6 +1982,7 @@ export class HomeComponent {
       this.destinationMemo = '';
     }
 
+    this.closeRecipientPanel();
     this.refreshSwapQuotePreview();
     this.closeTokenSelector();
     this.loadMarketComparison();
@@ -2117,6 +2126,7 @@ export class HomeComponent {
     if (route === this.routeMode()) return;
     const next = this.destinationForRoute(route);
     if (!next) return;
+    this.closeRecipientPanel();
     this.toToken = this.enrichToken(next);
     this.toAmountManual = '';
     this.receiveAmount = '';
