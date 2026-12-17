@@ -437,6 +437,22 @@ requests fail. Symbol-based market snapshots never substitute for an asset price
   pending refreshes and failed refreshes cannot authorize Review.
 - `GET /api/v1/swaps/policy` supplies the current slippage maximum. Settings
   warn at 3% and above. The server remains authoritative if policy loading fails.
+- Executable preparation errors are normalized in the host `prepareSwap`
+  service (`WalletsComponent`). Recovery copy is keyed by the backend error
+  code (`swapRecoveryMessage` / `swapPrepareRecoveryMessage` in
+  `swap-flow-error.ts`); unknown prepare codes get a neutral generic message,
+  never raw provider prose or an unsupported-network message. The MFE still
+  receives the HTTP `status` and body so it can detect wallet authorization
+  failures.
+- `SLIPPAGE_EXCEEDED` on the active review closes its drawer and shows an inline
+  warning in the swap card. A valid rejection can suggest a setting based on
+  the failed quote's shortfall with a buffer. The quick action is available
+  after the current BFF policy confirms that the suggestion is within both
+  the server and settings editor limits. Suggestions at or above 3% require
+  explicit confirmation.
+  **Set slippage to X% and retry** requests a fresh preview. That preview
+  supplies the amount disclosure and the user still chooses **Review** to
+  request a new executable quote. **Slippage settings** opens the editor.
 - The v2 wallet contract adds optional `swapType` and `amountInAtomic`; omitted
   mode remains exact-input. Host exact-output requires the remote capability
   `exactOutputVersion: '1.0.0'`, including again when opening review.

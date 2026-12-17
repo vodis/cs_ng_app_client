@@ -42,6 +42,14 @@ import type {
   SwapReviewPrepareRequest,
   SwapReviewPrepareResult,
 } from '@mfe-contracts/swap-review.types';
+import {
+  swapPrepareRecoveryMessage,
+  toSwapFlowError,
+} from '@domains/exchange/models/swap-flow-error';
+
+function isRecordLike(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
 
 @Component({
   selector: 'app-wallets',
@@ -384,19 +392,54 @@ export class WalletsComponent implements AfterViewInit, OnDestroy {
     this.walletsService.setAccount(undefined);
   }
 
-  private prepareSwap(
+  prepareSwap(
     request: SwapReviewPrepareRequest,
     signal: AbortSignal
   ): Promise<SwapReviewPrepareResult> {
-    return this.executableQuotes.prepare(request, signal).then(result => {
-      const preparationId =
-        result.prepareRequest.executionPackage?.payload['preparationId'];
-      this.activeSwapPreparation =
-        typeof preparationId === 'string'
-          ? { id: preparationId, traceId: request.traceId }
-          : undefined;
-      return result;
-    });
+    return this.executableQuotes
+      .prepare(request, signal)
+      .then(result => {
+        const preparationId =
+          result.prepareRequest.executionPackage?.payload['preparationId'];
+        this.activeSwapPreparation =
+          typeof preparationId === 'string'
+            ? { id: preparationId, traceId: request.traceId }
+            : undefined;
+        return result;
+      })
+      .catch((error: unknown) => {
+        if (
+          signal.aborted ||
+          (error instanceof DOMException && error.name === 'AbortError')
+        ) {
+          throw error;
+        }
+
+        const flowError = toSwapFlowError(
+          'requestingQuote',
+          error,
+          'Swap preparation failed.'
+        );
+        if (flowError.code === 'SLIPPAGE_EXCEEDED') {
+          this.ngZone.run(() =>
+            this.walletsService.publishSwapPrepareFailed({
+              traceId: request.traceId,
+              error: flowError,
+            })
+          );
+        }
+
+        // Keep `status`/`error` — the MFE inspects them (e.g. 403 not authorized).
+        throw Object.assign(
+          new Error(swapPrepareRecoveryMessage(flowError)),
+          isRecordLike(error) && 'status' in error
+            ? { status: error['status'] }
+            : {},
+          isRecordLike(error) && 'error' in error
+            ? { error: error['error'] }
+            : {}
+        );
+      });
   }
 
   private isMountApi(value: unknown): value is WalletsMfeMountApi {

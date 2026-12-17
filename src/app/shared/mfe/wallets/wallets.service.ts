@@ -6,6 +6,7 @@ import {
   WalletAccount,
 } from '@domains/wallet/models/wallet.models';
 export type WalletDrawerMode = 'wallet' | 'connect' | 'swap-review';
+import type { SwapFlowError } from '@domains/exchange/models/swap.models';
 import { ProductEventsService } from '@core/product-events/product-events.service';
 
 /** Legacy unscoped key — removed on hydrate/clear so prior tabs cannot leak. */
@@ -100,6 +101,11 @@ export class WalletsService {
   public swapPreviewRefreshRequested = new BehaviorSubject<string | undefined>(
     undefined
   );
+  /** Emitted when the current prepare call is rejected by the slippage policy. */
+  public swapPrepareFailed = new Subject<{
+    traceId: string;
+    error: SwapFlowError;
+  }>();
   /** Confirm → Select recipient (cross-network back control). */
   public swapReviewBackRequested = new Subject<string>();
 
@@ -201,6 +207,13 @@ export class WalletsService {
 
   publishSwapSubmitted(result: { traceId: string; intentHash: string }): void {
     this.swapSubmitted.next(result);
+  }
+
+  publishSwapPrepareFailed(result: {
+    traceId: string;
+    error: SwapFlowError;
+  }): void {
+    this.swapPrepareFailed.next(result);
   }
 
   requestSwapPreviewRefresh(traceId: string): void {

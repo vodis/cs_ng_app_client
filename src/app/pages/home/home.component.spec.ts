@@ -21,6 +21,7 @@ import {
   combineLatest,
   switchMap,
   shareReplay,
+  throwError,
 } from 'rxjs';
 import { SwapFlowFacade } from '@domains/exchange/application/swap-flow.facade';
 import {
@@ -30,7 +31,10 @@ import {
 } from '@domains/exchange/models/swap.models';
 import { WalletAccount } from '@domains/wallet/models/wallet.models';
 import { ExchangeToken } from '@shared/models/exchange-token.model';
-import { WalletsService } from '@shared/mfe/wallets/wallets.service';
+import {
+  WalletsService,
+  type WalletDrawerMode,
+} from '@shared/mfe/wallets/wallets.service';
 import { WalletGatewayBridgeService } from '@shared/mfe/wallets/wallet-gateway.bridge.service';
 import { RecipientAddressPanelComponent } from '@shared/components/recipient-address-panel/recipient-address-panel.component';
 import { ExchangeAssetsService } from '@shared/services/exchange-assets.service';
@@ -49,6 +53,7 @@ class WalletsServiceStub {
     status: 'SUCCESS' | 'REFUNDED' | 'FAILED' | 'INCOMPLETE_DEPOSIT';
   }>();
   public account = new BehaviorSubject<WalletAccount | undefined>(undefined);
+  public drawerMode = new BehaviorSubject<WalletDrawerMode>('wallet');
   public swapSubmitted = new BehaviorSubject<
     { traceId: string; intentHash: string } | undefined
   >(undefined);
@@ -56,6 +61,10 @@ class WalletsServiceStub {
     undefined
   );
   public swapReviewBackRequested = new Subject<string>();
+  public swapPrepareFailed = new Subject<{
+    traceId: string;
+    error: SwapFlowError;
+  }>();
   public requestOpen = jasmine.createSpy('requestOpen');
   public requestClose = jasmine.createSpy('requestClose');
 }
@@ -3795,6 +3804,221 @@ describe('HomeComponent market overview', () => {
       ],
     };
   }
+
+  describe('slippage exceeded guidance', () => {
+    const slippageFailure = (
+      overrides: Partial<{
+        amountOut: string;
+        minAcceptableOut: string;
+        slippageTolerance: number;
+      }> = {}
+    ): SwapFlowError => ({
+      code: 'SLIPPAGE_EXCEEDED',
+      message: 'Best quote exceeds the requested slippage tolerance',
+      retryable: false,
+      step: 'requestingQuote',
+      details: {
+        providerId: 'one-click',
+        amountOut: '144496',
+        minAcceptableOut: '146624',
+        slippageTolerance: 50,
+        ...overrides,
+      },
+    });
+
+    let wallets: WalletsServiceStub;
+    let refresh: jasmine.Spy;
+    let getPolicy: jasmine.Spy;
+    const text = (): string =>
+      (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const queryButton = (label: string): HTMLButtonElement | undefined =>
+      Array.from(
+        (
+          fixture.nativeElement as HTMLElement
+        ).querySelectorAll<HTMLButtonElement>('.slippage-guidance button')
+      ).find(button =>
+        button.textContent?.replace(/\s+/g, ' ').includes(label)
+      );
+
+    beforeEach(() => {
+      expectComparisonRequest({
+        base: 'USDC',
+        quote: 'NEAR',
+        timeframe: '1W',
+      }).flush(comparisonResponse('USDC', 'NEAR', '1W'));
+      wallets = TestBed.inject(WalletsServiceStub);
+      wallets.account.next(nearWallet());
+      wallets.drawerMode.next('swap-review');
+      component.amount = '1';
+      component.quotePreview = {
+        amountOut: '1000000',
+        amountOutAtomic: '1000000',
+        expiresAt: '2099-01-01T00:00:00.000Z',
+        traceId: 'trace-q',
+        raw: { amountOut: '1000000' },
+      };
+      component['activeReviewTraceId'] = 'trace-1';
+      component['activeReviewGeneration'] = component['reviewGeneration'];
+      getPolicy = TestBed.inject(SwapExecutableQuoteCoordinatorStub).getPolicy;
+      refresh = TestBed.inject(SwapFlowFacadeStub).watchQuotePreview;
+      refresh.calls.reset();
+    });
+
+    it('shows the banner with the suggested percent and role=alert', () => {
+      fixture.detectChanges();
+      const trade: HTMLElement = fixture.nativeElement;
+      const limit = trade.querySelector('.swap-limit');
+      if (!limit) throw new Error('Expected a delivery limit');
+      expect(getComputedStyle(limit).display).not.toBe('none');
+
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure(),
+      });
+      fixture.detectChanges();
+
+      const banner = trade.querySelector('.slippage-guidance');
+      expect(banner?.querySelector('[role="alert"]')).not.toBeNull();
+      expect(banner?.textContent).toContain('0.5%');
+      expect(banner?.textContent).toContain('2.1%');
+      expect(banner?.textContent).not.toContain('Receive at least');
+      expect(getComputedStyle(limit).display).toBe('none');
+      expect(wallets.requestClose).toHaveBeenCalledTimes(1);
+      expect(
+        (fixture.nativeElement as HTMLElement)
+          .querySelector('.stat--action')
+          ?.getAttribute('aria-label')
+      ).toContain('too low for this swap');
+    });
+
+    it('ignores failures for another trace', () => {
+      wallets.swapPrepareFailed.next({
+        traceId: 'other',
+        error: slippageFailure(),
+      });
+      fixture.detectChanges();
+
+      expect(component.slippageGuidance).toBeUndefined();
+      expect(wallets.requestClose).not.toHaveBeenCalled();
+      expect(getPolicy).not.toHaveBeenCalled();
+    });
+
+    it('does not replace a wallet drawer with a late review failure', () => {
+      wallets.drawerMode.next('wallet');
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure(),
+      });
+
+      expect(component.slippageGuidance).toBeUndefined();
+      expect(wallets.requestClose).not.toHaveBeenCalled();
+    });
+
+    it('ignores a slippage rejection after the quote inputs change', () => {
+      component.setConfidentialSwap(true);
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure(),
+      });
+
+      expect(component.slippageGuidance).toBeUndefined();
+      expect(wallets.requestClose).not.toHaveBeenCalled();
+    });
+
+    it('applies the suggested slippage, re-quotes and shows a status notice', () => {
+      const save = spyOn(component, 'saveSlippageSettings').and.callThrough();
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure(),
+      });
+      fixture.detectChanges();
+
+      queryButton('Set slippage to')?.click();
+      fixture.detectChanges();
+
+      expect(save).toHaveBeenCalledWith(210);
+      expect(refresh).toHaveBeenCalled();
+      expect(component.slippageGuidance).toBeUndefined();
+      const notice = (fixture.nativeElement as HTMLElement).querySelector(
+        '[role="status"].slippage-guidance'
+      );
+      expect(notice?.textContent).toContain(
+        'Slippage updated to 2.1%. Review to continue.'
+      );
+    });
+
+    it('requires confirmation above the high-slippage threshold', () => {
+      const save = spyOn(component, 'saveSlippageSettings').and.callThrough();
+      // required 647 bps -> suggested 680 bps (6.8%)
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure({
+          amountOut: '94000',
+          minAcceptableOut: '100000',
+        }),
+      });
+      fixture.detectChanges();
+
+      queryButton('Set slippage to')?.click();
+      fixture.detectChanges();
+      expect(save).not.toHaveBeenCalled();
+      expect(text()).toContain('front-running (MEV / sandwich)');
+
+      queryButton('Cancel')?.click();
+      fixture.detectChanges();
+      expect(component.slippageGuidance?.confirmHigh).toBeFalse();
+
+      queryButton('Set slippage to')?.click();
+      fixture.detectChanges();
+      queryButton('Confirm')?.click();
+      expect(save).toHaveBeenCalledWith(680);
+    });
+
+    it('hides the primary action when the suggestion exceeds the maximum', () => {
+      getPolicy.and.returnValue(of(200));
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure(),
+      });
+      fixture.detectChanges();
+
+      expect(queryButton('Set slippage to')).toBeUndefined();
+      expect(queryButton('Slippage settings')).toBeDefined();
+      expect(text().replace(/\s+/g, ' ')).toContain(
+        '2.1% exceeds the allowed maximum of 2%'
+      );
+    });
+
+    it('offers only settings when the current slippage policy is unavailable', () => {
+      getPolicy.and.returnValue(
+        throwError(() => new Error('Policy unavailable'))
+      );
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure(),
+      });
+      fixture.detectChanges();
+
+      expect(queryButton('Set slippage to')).toBeUndefined();
+      expect(queryButton('Slippage settings')).toBeDefined();
+      expect(component.quoteError).toBe('');
+    });
+
+    it('respects the editor limit if the server allows higher slippage', () => {
+      getPolicy.and.returnValue(of(10_000));
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure({
+          amountOut: '40000',
+          minAcceptableOut: '100000',
+        }),
+      });
+      fixture.detectChanges();
+
+      expect(queryButton('Set slippage to')).toBeUndefined();
+      expect(text().replace(/\s+/g, ' ')).toContain('allowed maximum of 50%');
+    });
+  });
 
   it('opens wallet connector when connect wallet is submitted without a session', () => {
     expectComparisonRequest({

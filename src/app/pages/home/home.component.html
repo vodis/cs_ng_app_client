@@ -16,6 +16,7 @@
           class="panel swapPanel swapMarketFlip__face swapMarketFlip__face--front"
           #swapMarketFlipFront
           [class.swapPanel--foreign]="isForeignDestination()"
+          [class.swapPanel--slippage-guidance]="slippageGuidance"
           [attr.inert]="
             isMobileSwapMarketLayout && showMobileMarketFace ? '' : null
           "
@@ -220,7 +221,14 @@
                 <button
                   type="button"
                   class="stat stat--action"
-                  aria-label="Open swap settings"
+                  [class.stat--warning]="!!slippageGuidance"
+                  [attr.aria-label]="
+                    slippageGuidance
+                      ? 'Slippage ' +
+                        slippageLabel() +
+                        ' is too low for this swap. Open swap settings'
+                      : 'Open swap settings'
+                  "
                   (click)="openSlippageSettings()">
                   <span>Slippage</span>
                   <b class="orange">{{ slippageLabel() }} &#9998;</b>
@@ -240,7 +248,14 @@
                 <button
                   type="button"
                   class="stat stat--action"
-                  aria-label="Open swap settings"
+                  [class.stat--warning]="!!slippageGuidance"
+                  [attr.aria-label]="
+                    slippageGuidance
+                      ? 'Slippage ' +
+                        slippageLabel() +
+                        ' is too low for this swap. Open swap settings'
+                      : 'Open swap settings'
+                  "
                   (click)="openSlippageSettings()">
                   <span>Slippage</span>
                   <b class="orange">{{ slippageLabel() }} &#9998;</b>
@@ -281,6 +296,80 @@
                   }}
                 </p>
               }
+            }
+
+            @if (slippageGuidance; as guidance) {
+              <div class="slippage-guidance">
+                <p class="slippage-guidance__title" role="alert">
+                  The quote exceeds your
+                  {{ slippageGuidancePercent(guidance.currentBps) }} slippage.
+                </p>
+                @if (
+                  guidance.maximumBps !== undefined &&
+                  guidance.suggestedBps !== undefined &&
+                  guidance.suggestedBps > guidance.maximumBps
+                ) {
+                  <p class="slippage-guidance__detail">
+                    The suggested setting of
+                    {{ slippageGuidancePercent(guidance.suggestedBps) }}
+                    exceeds the allowed maximum of
+                    {{ slippageGuidancePercent(guidance.maximumBps) }}. Try a
+                    smaller amount or a different route.
+                  </p>
+                }
+                @if (guidance.confirmHigh) {
+                  <p class="slippage-guidance__warning">
+                    High slippage ({{
+                      slippageGuidancePercent(guidance.suggestedBps)
+                    }}) can give you a worse price and exposes the swap to
+                    front-running (MEV / sandwich). Only continue if you accept
+                    this.
+                  </p>
+                }
+                <div class="slippage-guidance__actions">
+                  @if (guidance.confirmHigh) {
+                    <button
+                      #slippageConfirmButton
+                      type="button"
+                      class="slippage-guidance__primary"
+                      (click)="applySuggestedSlippage()">
+                      Confirm
+                      {{ slippageGuidancePercent(guidance.suggestedBps) }}
+                      slippage
+                    </button>
+                    <button
+                      type="button"
+                      class="slippage-guidance__secondary"
+                      (click)="cancelHighSlippageConfirm()">
+                      Cancel
+                    </button>
+                  } @else {
+                    @if (canApplySuggestedSlippage()) {
+                      <button
+                        #slippageApplyButton
+                        type="button"
+                        class="slippage-guidance__primary"
+                        (click)="onSuggestedSlippageClick()">
+                        Set slippage to
+                        {{ slippageGuidancePercent(guidance.suggestedBps) }} and
+                        retry
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="slippage-guidance__secondary"
+                      (click)="openSlippageSettings()">
+                      Slippage settings
+                    </button>
+                  }
+                </div>
+              </div>
+            } @else if (slippageUpdatedNotice) {
+              <p
+                class="slippage-guidance slippage-guidance--success"
+                role="status">
+                {{ slippageUpdatedNotice }}
+              </p>
             }
 
             <button
