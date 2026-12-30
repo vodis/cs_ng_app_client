@@ -231,8 +231,100 @@ function isSwapFlowState(value: unknown): value is SwapFlowState {
   return swapFlowStates.some(state => state === value);
 }
 
-/** Recovery copy is keyed by the backend code, never inferred from provider prose. */
-export function swapRecoveryMessage(error: SwapFlowError): string {
+/** Slippage at or above this (3%) needs an explicit confirmation, matching the settings warning. */
+export const HIGH_SLIPPAGE_WARNING_BPS = 300;
+
+const BPS_DENOMINATOR = 10_000n;
+const SLIPPAGE_STEP_BPS = 10;
+
+export interface SlippageExceededDetails {
+  amountOut: bigint;
+  minAcceptableOut: bigint;
+  slippageToleranceBps: number;
+}
+
+function parseUnsignedInteger(value: unknown): bigint | undefined {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0
+      ? BigInt(value)
+      : undefined;
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    return BigInt(value.trim());
+  }
+  return undefined;
+}
+
+/** Reads `SLIPPAGE_EXCEEDED` details; returns undefined for any other or malformed error. */
+export function parseSlippageExceeded(
+  error: SwapFlowError | ApiErrorEnvelope | undefined
+): SlippageExceededDetails | undefined {
+  if (error?.code !== 'SLIPPAGE_EXCEEDED' || !isRecord(error.details)) {
+    return undefined;
+  }
+
+  const amountOut = parseUnsignedInteger(error.details['amountOut']);
+  const minAcceptableOut = parseUnsignedInteger(
+    error.details['minAcceptableOut']
+  );
+  const tolerance = parseUnsignedInteger(error.details['slippageTolerance']);
+  if (
+    amountOut === undefined ||
+    amountOut === 0n ||
+    minAcceptableOut === undefined ||
+    amountOut >= minAcceptableOut ||
+    tolerance === undefined ||
+    tolerance >= BPS_DENOMINATOR
+  ) {
+    return undefined;
+  }
+
+  return {
+    amountOut,
+    minAcceptableOut,
+    slippageToleranceBps: Number(tolerance),
+  };
+}
+
+function roundUpToStep(bps: bigint): number {
+  const step = BigInt(SLIPPAGE_STEP_BPS);
+  return Number(((bps + step - 1n) / step) * step);
+}
+
+/**
+ * Suggests a slippage (bps, 0.1% steps) that would have accepted the failed
+ * quote: required shortfall + 5% buffer (min 5 bps), rounded up, always above
+ * the current tolerance.
+ */
+export function suggestSlippageBps(
+  details: SlippageExceededDetails | undefined
+): number | undefined {
+  if (!details) {
+    return undefined;
+  }
+  const { amountOut, minAcceptableOut, slippageToleranceBps } = details;
+  if (
+    amountOut <= 0n ||
+    amountOut >= minAcceptableOut ||
+    !Number.isInteger(slippageToleranceBps) ||
+    slippageToleranceBps < 0 ||
+    slippageToleranceBps >= Number(BPS_DENOMINATOR)
+  ) {
+    return undefined;
+  }
+
+  const tolerance = BigInt(slippageToleranceBps);
+  const retained =
+    (amountOut * (BPS_DENOMINATOR - tolerance)) / minAcceptableOut;
+  const required = BPS_DENOMINATOR - retained;
+  const withMinimum = required + 5n;
+  const withRelative = (required * 105n + 99n) / 100n;
+  const buffered = withMinimum > withRelative ? withMinimum : withRelative;
+
+  return Math.min(roundUpToStep(buffered), Number(BPS_DENOMINATOR));
+}
+
+function knownRecoveryMessage(error: SwapFlowError): string | undefined {
   switch (error.code) {
     case 'INSUFFICIENT_LIQUIDITY':
     case 'NO_QUOTE_AVAILABLE':
@@ -244,12 +336,48 @@ export function swapRecoveryMessage(error: SwapFlowError): string {
     case 'UNSUPPORTED_ASSET':
     case 'UNSUPPORTED_PAIR':
       return 'This route is unavailable. Choose another token or network.';
-    case 'ONE_CLICK_UPSTREAM_ERROR':
-    case 'HTTP_503':
-      return 'Quotes are temporarily unavailable. Retry in a moment.';
+    case 'UNSUPPORTED_AUTH_METHOD':
+      return 'This sign-in method cannot authorize this swap. Switch wallet and try again.';
+    case 'SWAP_WALLET_NOT_AUTHORIZED':
+      return 'This wallet is not authorized for the swap. Switch to the wallet you signed in with and try again.';
+    case 'INVALID_SIGNER':
+      return 'The signing wallet could not be verified. Reconnect or switch wallet and try again.';
+    case 'INVALID_REFUND_ADDRESS':
+      return 'The refund address is not valid for this network. Switch wallet or network and try again.';
+    case 'INVALID_RECIPIENT':
+      return 'The recipient address is not valid. Check the address and try again.';
+    case 'UNSUPPORTED_RECIPIENT_NETWORK':
+      return 'Receiving on this network is not available for this swap. Choose another destination network.';
+    case 'INVALID_DEADLINE':
+    case 'INVALID_SWAP_QUOTE_EXPIRATION':
+      return 'This quote expired or has an invalid deadline. Request a new quote and try again.';
+    case 'SLIPPAGE_OUT_OF_RANGE':
+      return 'Your slippage setting is outside the allowed range. Adjust slippage in swap settings and try again.';
     case 'SLIPPAGE_EXCEEDED':
-      return 'The quote exceeds your price limit. Refresh the quote or review your slippage setting.';
+      return 'The quote exceeds your slippage setting. Refresh the quote or open swap settings.';
+    case 'ONE_CLICK_UPSTREAM_ERROR':
+    case 'HTTP_502':
+    case 'HTTP_503':
+    case 'HTTP_504':
+      return 'Quotes are temporarily unavailable. Retry in a moment.';
+    case 'HTTP_429':
+      return 'Too many requests. Wait a moment and try again.';
+    case 'HTTP_500':
+      return 'Something went wrong on our side. Retry in a moment.';
     default:
-      return error.message;
+      return undefined;
   }
+}
+
+/** Recovery copy is keyed by the backend code, never inferred from provider prose. */
+export function swapRecoveryMessage(error: SwapFlowError): string {
+  return knownRecoveryMessage(error) ?? error.message;
+}
+
+/** Prepare failures never surface raw provider prose for unknown codes. */
+export function swapPrepareRecoveryMessage(error: SwapFlowError): string {
+  return (
+    knownRecoveryMessage(error) ??
+    "We couldn't prepare this swap. Request a new quote and try again."
+  );
 }

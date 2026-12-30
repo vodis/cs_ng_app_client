@@ -3,6 +3,7 @@
   --exchange-line-soft: #20292c;
   --exchange-orange: var(--primary-text-color);
   --exchange-green: #00d084;
+  --exchange-warning: #ffb84d;
 
   overflow: hidden;
   width: 100%;
@@ -23,6 +24,10 @@
     max-width: 100%;
     overflow-wrap: anywhere;
     word-break: break-word;
+  }
+
+  .swapPanel--slippage-guidance .swap-limit {
+    display: none;
   }
 
   .intro {
@@ -723,6 +728,89 @@
     &:focus-visible {
       outline: 2px solid var(--exchange-orange);
       outline-offset: -4px;
+    }
+  }
+
+  .stat--warning {
+    background: color-mix(in srgb, var(--exchange-warning) 10%, transparent);
+
+    b {
+      color: var(--exchange-warning) !important;
+    }
+  }
+
+  .slippage-guidance {
+    display: grid;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    border: 1px solid
+      color-mix(in srgb, var(--exchange-warning) 55%, transparent);
+    border-radius: 4px;
+    margin: 8px 0;
+    background: color-mix(in srgb, var(--exchange-warning) 8%, transparent);
+    font-size: 14px;
+    gap: 8px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+
+    p {
+      margin: 0;
+    }
+
+    &__title {
+      color: var(--exchange-warning);
+      font-weight: 600;
+    }
+
+    &__detail {
+      color: #d4d7d8;
+    }
+
+    &__warning {
+      padding: 8px 10px;
+      border-left: 3px solid var(--exchange-warning);
+      background: rgb(0 0 0 / 20%);
+      color: #ffe2b0;
+    }
+
+    &__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    &__primary,
+    &__secondary {
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: 4px;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 600;
+    }
+
+    &__primary {
+      border: 1px solid var(--exchange-orange);
+      background: var(--exchange-orange);
+      color: #111;
+    }
+
+    &__secondary {
+      border: 1px solid var(--exchange-line);
+      background: transparent;
+      color: inherit;
+    }
+
+    &__primary:focus-visible,
+    &__secondary:focus-visible {
+      outline: 2px solid var(--exchange-orange);
+      outline-offset: 2px;
+    }
+
+    &--success {
+      border-color: color-mix(in srgb, var(--exchange-green) 55%, transparent);
+      background: color-mix(in srgb, var(--exchange-green) 8%, transparent);
+      color: var(--exchange-green);
     }
   }
 
@@ -1995,6 +2083,17 @@
     min-width: 1.7rem;
     height: 1.7rem;
     font-size: 10px;
+  }
+}
+
+@media (width <= 480px) {
+  .exchange-page .slippage-guidance__actions {
+    flex-direction: column;
+  }
+
+  .exchange-page .slippage-guidance__primary,
+  .exchange-page .slippage-guidance__secondary {
+    width: 100%;
   }
 }
 

@@ -35,7 +35,7 @@ import {
   TOKEN_PROJECT_MOCKS,
   type TokenProjectMock,
 } from './token-project.mock';
-import { catchError, map, of, Subscription, timer } from 'rxjs';
+import { catchError, EMPTY, map, of, Subscription, timer } from 'rxjs';
 import { ExchangeToken } from '@shared/models/exchange-token.model';
 import {
   SwapFlowFacade,
@@ -75,6 +75,7 @@ import {
 import type { MarketOverviewChartSeries } from '@shared/components/market-overview-chart/market-overview-chart.component';
 import {
   DEFAULT_SLIPPAGE_TOLERANCE_BPS,
+  MAX_SLIPPAGE_TOLERANCE_BPS,
   formatSlippagePercentLabel,
   minimumReceivedAtomic,
   type SwapRouteMode,
@@ -92,10 +93,22 @@ import {
 } from '@domains/wallet/application/active-wallet.facade';
 import { WalletGatewayBridgeService } from '@shared/mfe/wallets/wallet-gateway.bridge.service';
 import type { WalletSwapReview } from '@mfe-contracts/swap-review.types';
-import { swapRecoveryMessage } from '@domains/exchange/models/swap-flow-error';
+import {
+  HIGH_SLIPPAGE_WARNING_BPS,
+  parseSlippageExceeded,
+  suggestSlippageBps,
+  swapRecoveryMessage,
+} from '@domains/exchange/models/swap-flow-error';
 import { createTraceId } from '@core/trace/create-trace-id';
 
 type TokenSelectorSide = 'from' | 'to';
+
+interface SlippageGuidance {
+  currentBps: number;
+  suggestedBps: number | undefined;
+  maximumBps?: number;
+  confirmHigh: boolean;
+}
 
 type ComparisonTimeframe = '1H' | '1D' | '1W' | '1M' | '1Y';
 type MarketChartMode = 'price' | 'relative';
@@ -323,7 +336,18 @@ export class HomeComponent {
     reason: 'Sign in to use your wallet.',
   };
   private walletContextKey = '';
-  private activeReviewTraceId = '';
+  private activeReview?: {
+    traceId: string;
+    generation: number;
+    preview: SwapQuotePreview;
+  };
+  /** Inline guidance after a prepare failed with SLIPPAGE_EXCEEDED. */
+  public slippageGuidance?: SlippageGuidance;
+  public slippageUpdatedNotice = '';
+  @ViewChild('slippageApplyButton')
+  private slippageApplyButton?: ElementRef<HTMLButtonElement>;
+  @ViewChild('slippageConfirmButton')
+  private slippageConfirmButton?: ElementRef<HTMLButtonElement>;
   public linkedBalances: LinkedBalancesState = {
     holdings: [],
     loading: false,
@@ -461,8 +485,8 @@ export class HomeComponent {
     this.walletsService.swapSubmitted
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(result => {
-        if (!result || result.traceId !== this.activeReviewTraceId) return;
-        this.activeReviewTraceId = '';
+        if (!result || result.traceId !== this.activeReview?.traceId) return;
+        this.activeReview = undefined;
         this.swapFlowFacade.reset();
         this.intentHash = result.intentHash;
       });
@@ -470,9 +494,55 @@ export class HomeComponent {
     this.walletsService.swapPreviewRefreshRequested
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(traceId => {
-        if (!traceId || traceId !== this.activeReviewTraceId) return;
-        this.activeReviewTraceId = '';
+        if (!traceId || traceId !== this.activeReview?.traceId) return;
+        this.activeReview = undefined;
         this.refreshSwapQuotePreview();
+      });
+
+    this.walletsService.swapPrepareFailed
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(({ traceId, error }) => {
+        const review = this.activeReview;
+        if (
+          !traceId ||
+          traceId !== review?.traceId ||
+          this.reviewGeneration !== review.generation ||
+          this.quotePreview !== review.preview ||
+          this.walletsService.drawerMode.value !== 'swap-review' ||
+          error.code !== 'SLIPPAGE_EXCEEDED'
+        ) {
+          return;
+        }
+        this.activeReview = undefined;
+        const details = parseSlippageExceeded(error);
+        const guidance: SlippageGuidance = {
+          currentBps: this.slippageToleranceBps,
+          suggestedBps:
+            details?.slippageToleranceBps === this.slippageToleranceBps
+              ? suggestSlippageBps(details)
+              : undefined,
+          confirmHigh: false,
+        };
+        this.slippageUpdatedNotice = '';
+        this.slippageGuidance = guidance;
+        this.walletsService.requestClose();
+        this.changeDetector.markForCheck();
+
+        if (guidance.suggestedBps === undefined) return;
+        this.executableQuotes
+          .getPolicy()
+          .pipe(
+            catchError(() => EMPTY),
+            takeUntilDestroyed(this.destroyRef)
+          )
+          .subscribe(maximumBps => {
+            if (this.slippageGuidance !== guidance) return;
+            this.slippageGuidance = {
+              ...guidance,
+              maximumBps: Math.min(maximumBps, MAX_SLIPPAGE_TOLERANCE_BPS),
+            };
+            this.changeDetector.markForCheck();
+          });
       });
 
     this.swapFlowFacade.state$
@@ -485,6 +555,10 @@ export class HomeComponent {
     this.swapFlowFacade.quotePreview$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(preview => {
+        if (preview !== this.quotePreview && this.slippageGuidance) {
+          this.slippageGuidance = undefined;
+          this.changeDetector.markForCheck();
+        }
         this.quotePreview = preview;
         this.quoteResult = preview?.raw;
         if (
@@ -505,8 +579,8 @@ export class HomeComponent {
     this.walletsService.swapReviewBackRequested
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(traceId => {
-        if (!traceId || traceId !== this.activeReviewTraceId) return;
-        this.activeReviewTraceId = '';
+        if (!traceId || traceId !== this.activeReview?.traceId) return;
+        this.activeReview = undefined;
         this.returnToRecipientFromReview();
       });
 
@@ -600,7 +674,7 @@ export class HomeComponent {
       return;
     }
 
-    this.swapFlowFacade.refreshQuotePreview(this.buildSwapInput(amount));
+    this.refreshSwapQuotePreview(true);
   }
 
   public isQuoteLoading(): boolean {
@@ -742,7 +816,13 @@ export class HomeComponent {
 
     try {
       this.walletGatewayBridge.openSwapReview(intent);
-      this.activeReviewTraceId = traceId;
+      this.activeReview = {
+        traceId,
+        generation: this.reviewGeneration,
+        preview,
+      };
+      this.slippageGuidance = undefined;
+      this.slippageUpdatedNotice = '';
       this.walletsService.requestOpen('swap-review');
       this.quoteError = '';
     } catch (error) {
@@ -1232,6 +1312,59 @@ export class HomeComponent {
       this.receiveDisplayFractionDigits()
     );
     return `${formatted} ${this.tokenSymbolLabel(this.toToken)}`;
+  }
+
+  public slippageGuidancePercent(bps: number | undefined): string {
+    return bps === undefined ? '' : formatSlippagePercentLabel(bps);
+  }
+
+  public canApplySuggestedSlippage(): boolean {
+    const guidance = this.slippageGuidance;
+    return (
+      guidance?.suggestedBps !== undefined &&
+      guidance.maximumBps !== undefined &&
+      guidance.suggestedBps <= guidance.maximumBps
+    );
+  }
+
+  /** Primary guidance action; high suggestions need a second, explicit confirm. */
+  public onSuggestedSlippageClick(): void {
+    const guidance = this.slippageGuidance;
+    if (
+      guidance?.suggestedBps === undefined ||
+      !this.canApplySuggestedSlippage()
+    )
+      return;
+    if (guidance.suggestedBps >= HIGH_SLIPPAGE_WARNING_BPS) {
+      this.slippageGuidance = { ...guidance, confirmHigh: true };
+      this.changeDetector.detectChanges();
+      this.slippageConfirmButton?.nativeElement.focus();
+      return;
+    }
+    this.applySuggestedSlippage();
+  }
+
+  public cancelHighSlippageConfirm(): void {
+    if (!this.slippageGuidance) return;
+    this.slippageGuidance = { ...this.slippageGuidance, confirmHigh: false };
+    this.changeDetector.detectChanges();
+    this.slippageApplyButton?.nativeElement.focus();
+  }
+
+  public applySuggestedSlippage(): void {
+    const guidance = this.slippageGuidance;
+    const suggested = guidance?.suggestedBps;
+    if (
+      suggested === undefined ||
+      !this.canApplySuggestedSlippage() ||
+      (suggested >= HIGH_SLIPPAGE_WARNING_BPS && !guidance?.confirmHigh)
+    ) {
+      return;
+    }
+    // Re-quotes via refreshSwapQuotePreview, which also clears the guidance.
+    this.saveSlippageSettings(suggested);
+    this.slippageUpdatedNotice = `Slippage updated to ${formatSlippagePercentLabel(suggested)}. Review to continue.`;
+    this.changeDetector.markForCheck();
   }
 
   public slippageReceiveAtLeastLabel(): string {
@@ -2465,6 +2598,8 @@ export class HomeComponent {
 
   private cancelPendingReview(): void {
     this.reviewGeneration += 1;
+    this.slippageGuidance = undefined;
+    this.slippageUpdatedNotice = '';
     this.reviewBalanceSub?.unsubscribe();
     this.reviewBalanceSub = undefined;
     this.reviewQuote?.cancel();
