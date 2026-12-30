@@ -3543,6 +3543,13 @@ describe('HomeComponent market overview', () => {
   }
 
   describe('slippage exceeded guidance', () => {
+    const preview: SwapQuotePreview = {
+      amountOut: '1000000',
+      amountOutAtomic: '1000000',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      traceId: 'trace-1',
+      raw: { amountOut: '1000000' },
+    };
     const slippageFailure = (
       overrides: Partial<{
         amountOut: string;
@@ -3564,8 +3571,13 @@ describe('HomeComponent market overview', () => {
     });
 
     let wallets: WalletsServiceStub;
+    let flow: SwapFlowFacadeStub;
     let refresh: jasmine.Spy;
     let getPolicy: jasmine.Spy;
+    const refreshPreview = (): void => {
+      flow.emitState('requestingQuote');
+      flow.emitQuote({ ...preview, traceId: 'trace-2' });
+    };
     const text = (): string =>
       (fixture.nativeElement as HTMLElement).textContent ?? '';
     const queryButton = (label: string): HTMLButtonElement | undefined =>
@@ -3587,17 +3599,15 @@ describe('HomeComponent market overview', () => {
       wallets.account.next(nearWallet());
       wallets.drawerMode.next('swap-review');
       component.amount = '1';
-      component.quotePreview = {
-        amountOut: '1000000',
-        amountOutAtomic: '1000000',
-        expiresAt: '2099-01-01T00:00:00.000Z',
-        traceId: 'trace-q',
-        raw: { amountOut: '1000000' },
+      flow = TestBed.inject(SwapFlowFacadeStub);
+      flow.emitQuote(preview);
+      component['activeReview'] = {
+        traceId: 'trace-1',
+        generation: component['reviewGeneration'],
+        preview,
       };
-      component['activeReviewTraceId'] = 'trace-1';
-      component['activeReviewGeneration'] = component['reviewGeneration'];
       getPolicy = TestBed.inject(SwapExecutableQuoteCoordinatorStub).getPolicy;
-      refresh = TestBed.inject(SwapFlowFacadeStub).watchQuotePreview;
+      refresh = flow.watchQuotePreview;
       refresh.calls.reset();
     });
 
@@ -3662,6 +3672,36 @@ describe('HomeComponent market overview', () => {
       expect(wallets.requestClose).not.toHaveBeenCalled();
     });
 
+    it('ignores a rejection for the previous quote after automatic refresh', () => {
+      refreshPreview();
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure(),
+      });
+
+      expect(component.slippageGuidance).toBeUndefined();
+      expect(wallets.requestClose).not.toHaveBeenCalled();
+      expect(getPolicy).not.toHaveBeenCalled();
+    });
+
+    it('discards guidance and ignores the pending policy when the quote refreshes', () => {
+      const policy = new Subject<number>();
+      getPolicy.and.returnValue(policy);
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure(),
+      });
+      expect(component.slippageGuidance).toBeDefined();
+      expect(component.canApplySuggestedSlippage()).toBeFalse();
+
+      refreshPreview();
+      policy.next(1000);
+      fixture.detectChanges();
+
+      expect(component.slippageGuidance).toBeUndefined();
+      expect(queryButton('Set slippage to')).toBeUndefined();
+    });
+
     it('applies the suggested slippage, re-quotes and shows a status notice', () => {
       const save = spyOn(component, 'saveSlippageSettings').and.callThrough();
       wallets.swapPrepareFailed.next({
@@ -3709,6 +3749,27 @@ describe('HomeComponent market overview', () => {
       fixture.detectChanges();
       queryButton('Confirm')?.click();
       expect(save).toHaveBeenCalledWith(680);
+    });
+
+    it('discards an open high-slippage confirmation when the quote refreshes', () => {
+      const save = spyOn(component, 'saveSlippageSettings');
+      wallets.swapPrepareFailed.next({
+        traceId: 'trace-1',
+        error: slippageFailure({
+          amountOut: '94000',
+          minAcceptableOut: '100000',
+        }),
+      });
+      fixture.detectChanges();
+      queryButton('Set slippage to')?.click();
+      expect(queryButton('Confirm')).toBeDefined();
+
+      refreshPreview();
+      fixture.detectChanges();
+      component.applySuggestedSlippage();
+
+      expect(queryButton('Confirm')).toBeUndefined();
+      expect(save).not.toHaveBeenCalled();
     });
 
     it('hides the primary action when the suggestion exceeds the maximum', () => {

@@ -445,7 +445,8 @@ requests fail. Symbol-based market snapshots never substitute for an asset price
   the failed quote's shortfall with a buffer. The quick action is available
   after the current BFF policy confirms that the suggestion is within both
   the server and settings editor limits. Suggestions at or above 3% require
-  explicit confirmation.
+  explicit confirmation. A replacement preview clears the guidance and any
+  confirmation. A late response for the previous quote cannot restore them.
   **Set slippage to X% and retry** requests a fresh preview. That preview
   supplies the amount disclosure and the user still chooses **Review** to
   request a new executable quote. **Slippage settings** opens the editor.

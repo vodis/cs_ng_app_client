@@ -336,8 +336,11 @@ export class HomeComponent {
     reason: 'Sign in to use your wallet.',
   };
   private walletContextKey = '';
-  private activeReviewTraceId = '';
-  private activeReviewGeneration?: number;
+  private activeReview?: {
+    traceId: string;
+    generation: number;
+    preview: SwapQuotePreview;
+  };
   /** Inline guidance after a prepare failed with SLIPPAGE_EXCEEDED. */
   public slippageGuidance?: SlippageGuidance;
   public slippageUpdatedNotice = '';
@@ -480,8 +483,8 @@ export class HomeComponent {
     this.walletsService.swapSubmitted
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(result => {
-        if (!result || result.traceId !== this.activeReviewTraceId) return;
-        this.activeReviewTraceId = '';
+        if (!result || result.traceId !== this.activeReview?.traceId) return;
+        this.activeReview = undefined;
         this.swapFlowFacade.reset();
         this.intentHash = result.intentHash;
       });
@@ -489,24 +492,26 @@ export class HomeComponent {
     this.walletsService.swapPreviewRefreshRequested
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(traceId => {
-        if (!traceId || traceId !== this.activeReviewTraceId) return;
-        this.activeReviewTraceId = '';
+        if (!traceId || traceId !== this.activeReview?.traceId) return;
+        this.activeReview = undefined;
         this.refreshSwapQuotePreview();
       });
 
     this.walletsService.swapPrepareFailed
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(({ traceId, error }) => {
+        const review = this.activeReview;
         if (
           !traceId ||
-          traceId !== this.activeReviewTraceId ||
-          this.reviewGeneration !== this.activeReviewGeneration ||
+          traceId !== review?.traceId ||
+          this.reviewGeneration !== review.generation ||
+          this.quotePreview !== review.preview ||
           this.walletsService.drawerMode.value !== 'swap-review' ||
           error.code !== 'SLIPPAGE_EXCEEDED'
         ) {
           return;
         }
-        this.activeReviewTraceId = '';
+        this.activeReview = undefined;
         const details = parseSlippageExceeded(error);
         const guidance: SlippageGuidance = {
           currentBps: this.slippageToleranceBps,
@@ -548,6 +553,10 @@ export class HomeComponent {
     this.swapFlowFacade.quotePreview$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(preview => {
+        if (preview !== this.quotePreview && this.slippageGuidance) {
+          this.slippageGuidance = undefined;
+          this.changeDetector.markForCheck();
+        }
         this.quotePreview = preview;
         this.quoteResult = preview?.raw;
         if (
@@ -568,8 +577,8 @@ export class HomeComponent {
     this.walletsService.swapReviewBackRequested
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(traceId => {
-        if (!traceId || traceId !== this.activeReviewTraceId) return;
-        this.activeReviewTraceId = '';
+        if (!traceId || traceId !== this.activeReview?.traceId) return;
+        this.activeReview = undefined;
         this.returnToRecipientFromReview();
       });
 
@@ -802,8 +811,11 @@ export class HomeComponent {
 
     try {
       this.walletGatewayBridge.openSwapReview(intent);
-      this.activeReviewTraceId = traceId;
-      this.activeReviewGeneration = this.reviewGeneration;
+      this.activeReview = {
+        traceId,
+        generation: this.reviewGeneration,
+        preview,
+      };
       this.slippageGuidance = undefined;
       this.slippageUpdatedNotice = '';
       this.walletsService.requestOpen('swap-review');
